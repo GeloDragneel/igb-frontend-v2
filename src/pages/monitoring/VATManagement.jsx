@@ -11,13 +11,14 @@ import ColumnFilter, { distinct } from "../../components/ColumnFilter";
 import Modal from "../../components/Modal";
 import SearchSelect from "../../components/SearchSelect";
 import { useToast } from "../../components/Toast";
-import { apiFetch, apiBlob, useAuth } from "../../context/AuthContext";
+import { apiFetch, apiBlob, apiForm, useAuth } from "../../context/AuthContext";
 import "../Reports/VATSummary.css";   // VAT Summary styles (pages/Reports)
 import "../Reports/VATSummaryPrint.css";   // VAT Summary styles (pages/Reports)
 import "../Reports/VATSummaryAdjust.css";   // VAT Summary styles (pages/Reports)
 import "../Reports/VATSummaryBulk.css";   // VAT Summary styles (pages/Reports)
 import "./VATManagement.css";
 import "./VATManagementPeriod.css";
+import "./VATManagementLogs.css";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // long client names: first 24 letters + "..." (full name on hover)
@@ -62,6 +63,14 @@ const shiftQuarter = (q, n) => {
 const quarterLabel = (q) => `Q${q.slice(6)} ${q.slice(0, 4)} (${MON[(+q.slice(6) - 1) * 3]}–${MON[+q.slice(6) * 3 - 1]})`;
 // key of the VAT Management status / logs: one month "2026-11" · a quarter "2026-Q4"
 const vmKeyOf = (u) => (!u?.from ? "" : u.from === u.to ? u.from : quarterOf(u.from));
+// 2026-11 → Nov 2026 · 2026-Q4 → Q4 2026 (Oct–Dec)
+const periodLabel = (k) => (/-Q[1-4]$/.test(String(k || "")) ? quarterLabel(k) : monthLabel(k));
+// log attachments: images, PDF, Word, Excel, CSV, text · 10 MB each
+const LOG_ACCEPT = "image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt";
+const LOG_OK = /\.(jpe?g|png|gif|webp|bmp|pdf|docx?|xlsx?|csv|txt)$/i;
+const LOG_MAX = 20;
+const fileKind = (n) => (/\.(jpe?g|png|gif|webp|bmp)$/i.test(n) ? "img" : /\.pdf$/i.test(n) ? "pdf" : "file");
+const fileSize = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((b || 0) / 1024))} KB`);
 // "2026-11" ± n months
 const shiftMonth = (ym, n) => {
     const [y, m] = String(ym || "").split("-").map(Number);
@@ -217,6 +226,8 @@ const MetricIcon = ({ kind }) => {
         pending: "M6 2h12M6 22h12M7 2v4l5 6-5 6v4M17 2v4l-5 6 5 6v4",
         resolved: "M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9zM8 12l3 3 5-6",
         review: "M9 3h6v3H9zM6 5H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-1M9 13l2 2 4-4",
+        unread: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5",
+        unapproved: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9.5 12.5l5 5M14.5 12.5l-5 5",
     }[kind];
     return <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 };
@@ -385,41 +396,54 @@ export default function VATManagement() {
     // first load + the old page reloaded when Status / Data analyst changed
     useEffect(() => { load(undefined, undefined, statusId, daId, basis); }, [statusId, daId, basis]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // Single month → clients with 2550M · Quarterly → clients with 2550Q (both → shows in both)
+    const isQuarterly = !!used && used.from !== used.to;
     const found = useMemo(() => {
         const q = query.trim().toLowerCase();
-        if (!q) return rows;
-        return rows.filter((r) => `${r.client_name} ${r.client_num} ${r.status} ${r.da_assigned.join(" ")}`.toLowerCase().includes(q));
-    }, [rows, query]);
+        const files = rows.filter((r) => (isQuarterly ? r.quarterly : r.monthly) ?? true);
+        if (!q) return files;
+        return files.filter((r) => `${r.client_name} ${r.client_num} ${r.status} ${r.da_assigned.join(" ")}`.toLowerCase().includes(q));
+    }, [rows, query, isQuarterly]);
 
     // dashboard metrics (from every client found) + click a card to show only those clients
     const [riskPick, setRiskPick] = useState("");   // "" all · concern · small · medium · high · ok
     const risks = useMemo(() => Object.fromEntries(found.map((r) => [r.client_num, riskOf(r, adjOf(r))])), [found, zero, vm]); // eslint-disable-line react-hooks/exhaustive-deps
     // t_vat_management_status / _logs of the month: { client_id: { status, logs } }
+    // logs / status are kept per key: 2026-11 (Single month) and 2026-Q4 (Quarterly) never mix
     const [vmMonth, setVmMonth] = useState("");
+    const vmSeq = useRef(0);
     const loadVm = useCallback(async (m) => {
         if (!m) return;
+        const my = ++vmSeq.current;
         try {
             const r = await apiFetch(`/vat-management/state?${new URLSearchParams({ month: m })}`);
+            if (my !== vmSeq.current) return;              // a newer month / quarter was picked
             setVm(r.clients || {});
             setVmMonth(m);
-        } catch { /* the table still works without it */ }
+        } catch { if (my === vmSeq.current) { setVm({}); setVmMonth(m); } }
     }, []);
     const vmKey = vmKeyOf(used);
-    useEffect(() => { if (vmKey) loadVm(vmKey); }, [vmKey, loadVm]);
+    useEffect(() => { setVm({}); if (vmKey) loadVm(vmKey); }, [vmKey, loadVm]);
     // In Review = has adjustment logs and is not Resolved yet
     const inReview = (r) => { const x = vm[r.client_id]; return !!x && x.logs > 0 && x.status !== "Resolved"; };
     const statusOf = (r) => vm[r.client_id]?.status || "Pending";   // same as the Status column
     // read / unread: logs other users saved that I haven't opened yet
     const unreadOf = (r) => Number(vm[r.client_id]?.unread) || 0;
-    const totalUnread = useMemo(() => Object.values(vm).reduce((s, x) => s + (Number(x?.unread) || 0), 0), [vm]);
+    // Unapprove Adjustment: undeclared documents of the month / quarter still waiting for Approve
+    const unapprovedOf = (r) => Number(vm[r.client_id]?.unapproved) || 0;
 
     const metrics = useMemo(() => {
-        const m = { total: found.length, concern: 0, small: 0, medium: 0, high: 0, ok: 0, review: 0, reviewLogs: 0, pending: 0, resolved: 0 };
+        const m = {
+            total: found.length, concern: 0, small: 0, medium: 0, high: 0, ok: 0, review: 0, reviewLogs: 0, pending: 0, resolved: 0,
+            unread: 0, unreadLogs: 0, unapproved: 0, unapprovedDocs: 0
+        };
         found.forEach((r) => {
             const l = risks[r.client_num]?.level || "ok"; m[l] += 1; if (l !== "ok") m.concern += 1;
             if (inReview(r)) { m.review += 1; m.reviewLogs += vm[r.client_id].logs; }
             const st = statusOf(r);
             if (st === "Pending") m.pending += 1; else if (st === "Resolved") m.resolved += 1;
+            if (unreadOf(r) > 0) { m.unread += 1; m.unreadLogs += unreadOf(r); }
+            if (unapprovedOf(r) > 0) { m.unapproved += 1; m.unapprovedDocs += unapprovedOf(r); }
         });
         return m;
     }, [found, risks, vm]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -427,14 +451,17 @@ export default function VATManagement() {
         if (riskPick === "review") return inReview(r);
         if (riskPick === "pending") return statusOf(r) === "Pending";
         if (riskPick === "resolved") return statusOf(r) === "Resolved";
+        if (riskPick === "unread") return unreadOf(r) > 0;
+        if (riskPick === "unapproved") return unapprovedOf(r) > 0;
         const l = risks[r.client_num]?.level || "ok";
         return riskPick === "concern" ? l !== "ok" : l === riskPick;
     })), [found, risks, riskPick, vm]); // eslint-disable-line react-hooks/exhaustive-deps
 
     /* ---------- Manage popup: save an adjustment log · Resolve / Decline ---------- */
-    const [manage, setManage] = useState(null);   // { row, adj, status, logs, remarks, loading, saving }
+    const [manage, setManage] = useState(null);   // { row, adj, status, logs, remarks, files, loading, saving }
+    const [logFile, setLogFile] = useState(null);  // { name, url, kind } one attachment of a log
     const openManage = async (r0, a) => {
-        setManage({ row: r0, adj: a, status: vm[r0.client_id]?.status || "Pending", logs: null, remarks: "", loading: true });
+        setManage({ row: r0, adj: a, status: vm[r0.client_id]?.status || "Pending", logs: null, remarks: "", files: [], loading: true });
         try {
             const res = await apiFetch(`/vat-management/logs?${new URLSearchParams({ client_id: r0.client_id, month: vmKeyOf(used) })}`);
             setManage((m) => m && { ...m, status: res.status?.status || "Pending", statusInfo: res.status, logs: res.logs || [], loading: false });
@@ -456,14 +483,17 @@ export default function VATManagement() {
         if (manage.saving) return;                                 // already on its way (no double save)
         setManage((m) => ({ ...m, saving: true }));
         try {
-            await apiFetch("/vat-management/logs", {
-                method: "POST",
-                body: JSON.stringify({
-                    client_id: row.client_id, month: vmKeyOf(used), trans_type: adj.via === "sales" ? "Sales" : "Purchase",
-                    actual: r2(row.net_vat_payable), adjusted: r2(adj.target), amount: r2(adj.amount), remarks,
-                }),
-            });
-            notify("Adjustment log saved.");
+            // log + its attachments in one request (S3 VAT_Management/…)
+            const form = new FormData();
+            Object.entries({
+                client_id: row.client_id, month: vmKeyOf(used), trans_type: adj.via === "sales" ? "Sales" : "Purchase",
+                actual: r2(row.net_vat_payable), adjusted: r2(adj.target), amount: r2(adj.amount), remarks: remarks || "",
+            }).forEach(([k, v]) => form.append(k, v));
+            (manage.files || []).forEach((f) => form.append("files[]", f));
+            const sent = (manage.files || []).length;
+            const res = await apiForm("/vat-management/logs", form);
+            if (sent && Number(res?.files) !== sent) notify(`Log saved but the ${sent} file${sent === 1 ? " was" : "s were"} NOT saved – the server is still on the old VatManagementController.`, "error");
+            else notify(sent ? `Adjustment log saved with ${sent} file${sent === 1 ? "" : "s"}.` : "Adjustment log saved.");
             await refreshManage();
         } catch (e) {
             notify(e.message || "Couldn't save the log.", "error");
@@ -613,6 +643,7 @@ export default function VATManagement() {
             cell ? openCell(cell, true) : null,
             ebir ? loadEbir(ebir.row, ebir.mode, true) : null,
             pending ? openPending(true) : null,
+            loadVm(vmKeyOf(used)),                 // Unapprove Adjustment count
         ]);
     };
 
@@ -946,6 +977,8 @@ export default function VATManagement() {
                     ["review", "review", "In Review", metrics.review, `${metrics.reviewLogs} log${metrics.reviewLogs === 1 ? "" : "s"} not resolved`],
                     ["pending", "pending", "Pending", metrics.pending, "status"],
                     ["resolved", "resolved", "Resolved", metrics.resolved, "status"],
+                    ["unread", "unread", "Unread Messages", metrics.unread, `${metrics.unreadLogs} unread log${metrics.unreadLogs === 1 ? "" : "s"}`],
+                    ["unapproved", "unapproved", "Unapprove Adjustment", metrics.unapproved, `${metrics.unapprovedDocs} document${metrics.unapprovedDocs === 1 ? "" : "s"} not approved`],
                 ].map(([pick, kind, label, n, sub]) => (
                     <button key={kind} type="button" className={`vm-metric is-${kind}${riskPick === pick ? " is-on" : ""}`}
                         onClick={() => setRiskPick(riskPick === pick ? "" : pick)} aria-pressed={riskPick === pick}>
@@ -983,7 +1016,7 @@ export default function VATManagement() {
                                 ))}
                                 <th colSpan={3} className="vs-group vm-group">Zero out the Net VAT Payable</th>
                                 <th rowSpan={2} className="vs-left">Status</th>
-                                <th rowSpan={2} className="vs-left vm-act-h">Action{totalUnread > 0 && <span className="vm-unread-total" title="Unread adjustment logs">{totalUnread} unread</span>}</th>
+                                <th rowSpan={2} className="vs-left vm-act-h">Action</th>
                             </tr>
                             <tr className="vs-heads">
                                 {VIS.map((c) => <th key={c.key} className={`vs-num${c.tone ? ` is-${c.tone}` : ""}`}>{c.label}</th>)}
@@ -1056,7 +1089,7 @@ export default function VATManagement() {
                                         <span className="vm-m-avatar">{(row.client_name || "?").slice(0, 1)}</span>
                                         <div>
                                             <b>{row.client_name}</b>
-                                            <small>Declared month · {monthLabel(used?.from)}</small>
+                                            <small>{isQuarterly ? "Quarterly" : "Single month"} · {periodLabel(vmKeyOf(used))}</small>
                                         </div>
                                     </div>
                                     <div className="vm-m-steps" aria-label={`Status: ${st}`}>
@@ -1104,6 +1137,10 @@ export default function VATManagement() {
                                         {manage.saving ? "Saving…" : st === "Resolved" ? "🔒 Resolved" : "Save log"}
                                     </button>
                                 </div>
+                                {st !== "Resolved" && (
+                                    <LogFilesPicker files={manage.files || []} disabled={manage.saving}
+                                        onChange={(files) => setManage((m) => ({ ...m, files }))} onError={(msg) => notify(msg, "error")} />
+                                )}
 
                                 {/* history */}
                                 <div className="vm-m-hist">
@@ -1137,9 +1174,10 @@ export default function VATManagement() {
                                                         <i>→</i>
                                                         <div><span>Adjusted Net VAT Payable</span><b className="strong">{Math.abs(Number(l.adjusted_net_vat_payable) || 0) < 0.005 ? "0.00" : paren(l.adjusted_net_vat_payable)}</b></div>
                                                         <div><span>Amount to adjust</span><b>{Number(l.amount_to_adjust) < 0 ? "−" : "+"} {n2(Math.abs(Number(l.amount_to_adjust) || 0))} <small>to {l.trans_type}</small></b></div>
-                                                        <div><span>Declared month</span><b>{monthLabel(l.declared_month)}</b></div>
+                                                        <div><span>{/-Q/.test(l.declared_month) ? "Quarter" : "Declared month"}</span><b>{periodLabel(l.declared_month)}</b></div>
                                                     </div>
                                                     {l.remarks && <p>{l.remarks}</p>}
+                                                    {!!l.files?.length && <LogFiles log={l} onOpen={setLogFile} />}
                                                 </li>
                                             ))}
                                         </ol>
@@ -1147,12 +1185,28 @@ export default function VATManagement() {
                                 </div>
                             </div>
                         </Modal>
+                        {logFile && (
+                            <Modal title={logFile.name} onClose={() => { URL.revokeObjectURL(logFile.url); setLogFile(null); }} size="xxlg"
+                                footer={(
+                                    <div className="vs-foot">
+                                        <a className="btn" href={logFile.url} download={logFile.name}>Download</a>
+                                        <span style={{ flex: 1 }} />
+                                        <button type="button" className="btn" onClick={() => { URL.revokeObjectURL(logFile.url); setLogFile(null); }}>Close</button>
+                                    </div>
+                                )}>
+                                <div className="vm-lf-view">
+                                    {logFile.kind === "img" && <img src={logFile.url} alt={logFile.name} />}
+                                    {logFile.kind === "pdf" && <iframe src={logFile.url} title={logFile.name} />}
+                                    {logFile.kind === "file" && <div className="vm-m-empty"><b>No preview for this file</b><small>Press Download to open it.</small></div>}
+                                </div>
+                            </Modal>
+                        )}
                         {ask === "Resolved" && (
                             <div className="vm-fin-back" role="dialog" aria-modal="true" aria-label="Resolve – finalize the amounts" onClick={(e) => e.target === e.currentTarget && setAsk(null)}>
                                 <div className="vm-fin">
                                     <div className="vm-fin-h">
                                         <b>Resolve · finalize the amounts</b>
-                                        <small>{row.client_name} · {monthLabel(used?.from)} — pick the adjustment that will show in the table. No more logs can be saved after this.</small>
+                                        <small>{row.client_name} · {periodLabel(vmKeyOf(used))} — pick the adjustment that will show in the table. No more logs can be saved after this.</small>
                                     </div>
                                     {!manage.logs?.length ? (
                                         <div className="vm-m-empty"><b>No adjustment saved yet</b><small>Save a log first, then resolve.</small></div>
@@ -1193,7 +1247,7 @@ export default function VATManagement() {
                                 title={ask === "save" ? "Save log" : "Decline"}
                                 message={ask === "save"
                                     ? `Are you sure you want to save this adjustment ? Net VAT Payable ${paren(row.net_vat_payable)} → ${Math.abs(a.target) < 0.005 ? "0.00" : paren(a.target)} (${a.amount < 0 ? "−" : "+"} ${n2(Math.abs(a.amount))} to ${tt}).`
-                                    : `Are you sure you want to mark ${row.client_name} (${monthLabel(used?.from)}) as ${ask} ?${st === "Resolved" ? " The finalized amounts will be removed." : ""}`}
+                                    : `Are you sure you want to mark ${row.client_name} (${periodLabel(vmKeyOf(used))}) as ${ask} ?${st === "Resolved" ? " The finalized amounts will be removed." : ""}`}
                                 confirmLabel="Yes"
                                 onCancel={() => setAsk(null)}
                                 onConfirm={() => { const k = ask; setAsk(null); k === "save" ? saveLog() : setStatus(k); }}
@@ -2037,6 +2091,71 @@ function PrintMenu({ onPrint, busy, big = false }) {
                     <button type="button" role="menuitem" onClick={() => pick("expenses")}>Expenses (undeclared)</button>
                 </div>
             )}
+        </div>
+    );
+}
+
+/* ---------- log attachments ---------- */
+// pick files for the next Save log (nothing is uploaded until Save log)
+function LogFilesPicker({ files, onChange, onError, disabled }) {
+    const input = useRef(null);
+    const [over, setOver] = useState(false);
+    const add = (list) => {
+        const picked = Array.from(list || []);
+        const bad = picked.find((f) => !LOG_OK.test(f.name));
+        if (bad) onError(`${bad.name}: only images, PDF, Word, Excel, CSV or text files.`);
+        const big = picked.find((f) => f.size > 10 * 1048576);
+        if (big) onError(`${big.name} is over 10 MB.`);
+        const ok = picked.filter((f) => LOG_OK.test(f.name) && f.size <= 10 * 1048576);
+        const next = [...files, ...ok];
+        if (next.length > LOG_MAX) onError(`Up to ${LOG_MAX} files per log.`);
+        onChange(next.slice(0, LOG_MAX));
+    };
+    return (
+        <div className={`vm-lf-pick${over ? " is-over" : ""}`}
+            onDragOver={(e) => { e.preventDefault(); if (!disabled) setOver(true); }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(e) => { e.preventDefault(); setOver(false); if (!disabled) add(e.dataTransfer.files); }}>
+            <button type="button" className="btn vm-lf-btn" onClick={() => input.current?.click()} disabled={disabled}>📎 Attach files</button>
+            <input ref={input} type="file" multiple hidden accept={LOG_ACCEPT} onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
+            {!files.length ? (
+                <span className="vm-lf-hint">or drop files here · saved with the log</span>
+            ) : (
+                <div className="vm-lf-chips">
+                    {files.map((f, i) => (
+                        <span key={`${f.name}-${i}`} className="vm-lf-chip is-new" title={f.name}>
+                            <i>{fileKind(f.name) === "img" ? "🖼" : fileKind(f.name) === "pdf" ? "📕" : "📄"}</i>
+                            <em>{f.name}</em><small>{fileSize(f.size)}</small>
+                            <button type="button" aria-label={`Remove ${f.name}`} disabled={disabled}
+                                onClick={() => onChange(files.filter((_, k) => k !== i))}>×</button>
+                        </span>
+                    ))}
+                    <span className="vm-lf-count">{files.length} file{files.length === 1 ? "" : "s"} · not saved yet</span>
+                </div>
+            )}
+        </div>
+    );
+}
+
+// saved attachments of one log → click opens it
+function LogFiles({ log, onOpen }) {
+    const [busy, setBusy] = useState(null);
+    const open = async (f) => {
+        if (busy) return;
+        setBusy(f.id);
+        try {
+            const blob = await apiBlob(`/vat-management/logs/${log.id}/files/${f.id}`);
+            onOpen({ name: f.file_name, url: URL.createObjectURL(blob), kind: fileKind(f.file_name) });
+        } catch { /* file gone */ } finally { setBusy(null); }
+    };
+    return (
+        <div className="vm-lf-chips is-saved">
+            {log.files.map((f) => (
+                <button key={f.id} type="button" className="vm-lf-chip" onClick={() => open(f)} title={f.file_name}>
+                    <i>{fileKind(f.file_name) === "img" ? "🖼" : fileKind(f.file_name) === "pdf" ? "📕" : "📄"}</i>
+                    <em>{f.file_name}</em><small>{busy === f.id ? "opening…" : fileSize(Number(f.size))}</small>
+                </button>
+            ))}
         </div>
     );
 }

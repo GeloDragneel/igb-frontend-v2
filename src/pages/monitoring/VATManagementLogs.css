@@ -1,0 +1,152 @@
+/* VAT Management: Unread / Unapprove Adjustment metrics + log attachments */
+.vm-metric.is-unread {
+    --c: #2563eb;
+}
+
+.vm-metric.is-unapproved {
+    --c: #be123c;
+}
+
+.vm-metrics {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+@media (max-width: 1400px) {
+    .vm-metrics {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 1100px) {
+    .vm-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* picker under Remarks */
+.vm-lf-pick {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 8px 0 4px;
+    padding: 10px 12px;
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 10px;
+    background: #f8fafc;
+    transition: border-color .15s, background .15s;
+}
+
+.vm-lf-pick.is-over {
+    border-color: #2563eb;
+    background: #eff6ff;
+}
+
+.vm-lf-btn {
+    flex: none;
+}
+
+.vm-lf-hint {
+    align-self: center;
+    font-size: 12.5px;
+    color: var(--muted, #69738a);
+}
+
+/* chips (new and saved) */
+.vm-lf-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.vm-lf-chips.is-saved {
+    margin-top: 8px;
+}
+
+.vm-lf-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 260px;
+    padding: 4px 8px;
+    border: 1px solid #dbe3ef;
+    border-radius: 999px;
+    background: #fff;
+    font: inherit;
+    font-size: 12.5px;
+    color: var(--ink, #1b2437);
+    cursor: pointer;
+}
+
+button.vm-lf-chip:hover {
+    border-color: #2563eb;
+    background: #eff6ff;
+}
+
+.vm-lf-chip.is-new {
+    border-color: #fcd34d;
+    background: #fffbeb;
+    cursor: default;
+}
+
+.vm-lf-chip i {
+    font-style: normal;
+}
+
+.vm-lf-chip em {
+    font-style: normal;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.vm-lf-chip small {
+    flex: none;
+    color: var(--muted, #69738a);
+    font-size: 11px;
+}
+
+.vm-lf-chip button {
+    flex: none;
+    border: 0;
+    background: transparent;
+    color: #b91c1c;
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 2px;
+}
+
+.vm-lf-count {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #b45309;
+    background: #fef3c7;
+    border-radius: 999px;
+    padding: 2px 8px;
+}
+
+/* viewer */
+.vm-lf-view {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 60vh;
+}
+
+.vm-lf-view img {
+    max-width: 100%;
+    max-height: 75vh;
+    object-fit: contain;
+    border-radius: 8px;
+}
+
+.vm-lf-view iframe {
+    width: 100%;
+    height: 75vh;
+    border: 0;
+}
