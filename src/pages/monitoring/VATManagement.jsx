@@ -9,6 +9,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import ConfirmDialog from "../../components/ConfirmDialog";
 import ColumnFilter, { distinct } from "../../components/ColumnFilter";
 import Modal from "../../components/Modal";
+import SearchSelect from "../../components/SearchSelect";
 import { useToast } from "../../components/Toast";
 import { apiFetch, apiBlob, useAuth } from "../../context/AuthContext";
 import "../Reports/VATSummary.css";   // VAT Summary styles (pages/Reports)
@@ -16,6 +17,7 @@ import "../Reports/VATSummaryPrint.css";   // VAT Summary styles (pages/Reports)
 import "../Reports/VATSummaryAdjust.css";   // VAT Summary styles (pages/Reports)
 import "../Reports/VATSummaryBulk.css";   // VAT Summary styles (pages/Reports)
 import "./VATManagement.css";
+import "./VATManagementPeriod.css";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // long client names: first 24 letters + "..." (full name on hover)
@@ -49,6 +51,17 @@ const fullDate = (d) => {
     const [y, m, day] = String(d).slice(0, 10).split("-");
     return `${MON[+m - 1]} ${+day}, ${y}`;
 };
+// quarter "2026-Q4" ↔ months · the VAT Management status / logs of a quarter are kept under "2026-Q4"
+const quarterOf = (ym) => `${ym.slice(0, 4)}-Q${Math.floor((+ym.slice(5, 7) - 1) / 3) + 1}`;
+const qStart = (q) => `${q.slice(0, 4)}-${String((+q.slice(6) - 1) * 3 + 1).padStart(2, "0")}`;
+const qEnd = (q) => `${q.slice(0, 4)}-${String(+q.slice(6) * 3).padStart(2, "0")}`;
+const shiftQuarter = (q, n) => {
+    const i = +q.slice(0, 4) * 4 + (+q.slice(6) - 1) + n;
+    return `${Math.floor(i / 4)}-Q${(i % 4) + 1}`;
+};
+const quarterLabel = (q) => `Q${q.slice(6)} ${q.slice(0, 4)} (${MON[(+q.slice(6) - 1) * 3]}–${MON[+q.slice(6) * 3 - 1]})`;
+// key of the VAT Management status / logs: one month "2026-11" · a quarter "2026-Q4"
+const vmKeyOf = (u) => (!u?.from ? "" : u.from === u.to ? u.from : quarterOf(u.from));
 // "2026-11" ± n months
 const shiftMonth = (ym, n) => {
     const [y, m] = String(ym || "").split("-").map(Number);
@@ -238,9 +251,12 @@ export default function VATManagement() {
     const [ask, setAsk] = useState(null);   // confirmation in the Manage popup: "save" | "Resolved" | "Declined"
     const [finPick, setFinPick] = useState(null);   // Resolve: the log whose amounts become final
     const saved = useMemo(readFilters, []);
-    // one Declared Month only (From = To = that month)
+    // Filter by: one Declared Month, or a quarter (its 3 declared months)
+    const [period, setPeriod] = useState(saved.period === "quarter" ? "quarter" : "month");
     const [month, setMonth] = useState(saved.month || saved.to || THIS_MONTH);
-    const from = month, to = month;
+    const [quarter, setQuarter] = useState(saved.quarter || quarterOf(THIS_MONTH));
+    const from = period === "quarter" ? qStart(quarter) : month;
+    const to = period === "quarter" ? qEnd(quarter) : month;
     const [statusId, setStatusId] = useState(saved.statusId || "0");
     // no Data analyst filter on screen any more: all analysts (a data analyst still gets only his clients – the server decides)
     const [daId, setDaId] = useState("0");
@@ -340,14 +356,31 @@ export default function VATManagement() {
     }, [from, to, dFrom, dTo, statusId, daId, basis, notify]);
 
     // remember the filters + search box
-    useEffect(() => { saveFilters({ month, statusId, daId, query }); }, [month, statusId, daId, query]);
+    useEffect(() => { saveFilters({ period, month, quarter, statusId, daId, query }); }, [period, month, quarter, statusId, daId, query]);
 
     // ‹ › → the previous / next month, searched right away
     const goMonth = (n) => {
+        if (period === "quarter") {
+            const q = shiftQuarter(quarter, n);
+            setQuarter(q);
+            load(qStart(q), qEnd(q));
+            return;
+        }
         const m = shiftMonth(month, n);
         setMonth(m);
         load(m, m);
     };
+    const pickPeriod = (p) => {
+        setPeriod(p);
+        if (p === "quarter") { const q = quarterOf(month); setQuarter(q); load(qStart(q), qEnd(q)); }
+        else { const m = qEnd(quarter) < THIS_MONTH ? qEnd(quarter) : THIS_MONTH < qStart(quarter) ? qStart(quarter) : THIS_MONTH; setMonth(m); load(m, m); }
+    };
+    // quarters to pick: 3 years back … next year
+    const quarterOpts = useMemo(() => {
+        const y = +THIS_MONTH.slice(0, 4), out = [];
+        for (let yy = y + 1; yy >= y - 3; yy--) for (let q = 4; q >= 1; q--) out.push({ value: `${yy}-Q${q}`, label: quarterLabel(`${yy}-Q${q}`) });
+        return out;
+    }, []);
 
     // first load + the old page reloaded when Status / Data analyst changed
     useEffect(() => { load(undefined, undefined, statusId, daId, basis); }, [statusId, daId, basis]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -371,7 +404,8 @@ export default function VATManagement() {
             setVmMonth(m);
         } catch { /* the table still works without it */ }
     }, []);
-    useEffect(() => { if (used?.from) loadVm(used.from); }, [used?.from, loadVm]);
+    const vmKey = vmKeyOf(used);
+    useEffect(() => { if (vmKey) loadVm(vmKey); }, [vmKey, loadVm]);
     // In Review = has adjustment logs and is not Resolved yet
     const inReview = (r) => { const x = vm[r.client_id]; return !!x && x.logs > 0 && x.status !== "Resolved"; };
     const statusOf = (r) => vm[r.client_id]?.status || "Pending";   // same as the Status column
@@ -402,7 +436,7 @@ export default function VATManagement() {
     const openManage = async (r0, a) => {
         setManage({ row: r0, adj: a, status: vm[r0.client_id]?.status || "Pending", logs: null, remarks: "", loading: true });
         try {
-            const res = await apiFetch(`/vat-management/logs?${new URLSearchParams({ client_id: r0.client_id, month: used.from })}`);
+            const res = await apiFetch(`/vat-management/logs?${new URLSearchParams({ client_id: r0.client_id, month: vmKeyOf(used) })}`);
             setManage((m) => m && { ...m, status: res.status?.status || "Pending", statusInfo: res.status, logs: res.logs || [], loading: false });
             // opening the popup reads them → clear this client's badge
             setVm((v) => (v[r0.client_id]?.unread ? { ...v, [r0.client_id]: { ...v[r0.client_id], unread: 0 } } : v));
@@ -413,19 +447,19 @@ export default function VATManagement() {
     const refreshManage = async () => {
         if (!manage) return;
         await openManage(manage.row, manage.adj);
-        loadVm(used.from);
+        loadVm(vmKeyOf(used));
     };
     const saveLog = async () => {
         const { row, remarks } = manage;
         const adj = adjOf(row);
         if ((manage.status || "Pending") === "Resolved") return notify("Already resolved – no more logs.", "error");
-        if (!adj.amount) return notify("Nothing to adjust for this client.", "error");
+        if (manage.saving) return;                                 // already on its way (no double save)
         setManage((m) => ({ ...m, saving: true }));
         try {
             await apiFetch("/vat-management/logs", {
                 method: "POST",
                 body: JSON.stringify({
-                    client_id: row.client_id, month: used.from, trans_type: adj.via === "sales" ? "Sales" : "Purchase",
+                    client_id: row.client_id, month: vmKeyOf(used), trans_type: adj.via === "sales" ? "Sales" : "Purchase",
                     actual: r2(row.net_vat_payable), adjusted: r2(adj.target), amount: r2(adj.amount), remarks,
                 }),
             });
@@ -441,7 +475,7 @@ export default function VATManagement() {
         setManage((m) => ({ ...m, saving: true }));
         try {
             await apiFetch("/vat-management/status", {
-                method: "POST", body: JSON.stringify({ client_id: manage.row.client_id, month: used.from, status, log_id: logId }),
+                method: "POST", body: JSON.stringify({ client_id: manage.row.client_id, month: vmKeyOf(used), status, log_id: logId }),
             });
             notify(`${manage.row.client_name}: ${status}.`);
             await refreshManage();
@@ -852,12 +886,24 @@ export default function VATManagement() {
     return (
         <div className="vs">
             <section className="card vs-bar">
+                <div className="vs-field vm-period">
+                    <span>Filter by</span>
+                    <SearchSelect value={period} onChange={(v) => v && v !== period && pickPeriod(v)} aria-label="Filter by"
+                        options={[{ value: "month", label: "Single month" }, { value: "quarter", label: "Quarterly" }]} />
+                </div>
                 <div className="vs-field">
-                    <span>Declared Month</span>
+                    <span>{period === "quarter" ? "Quarter" : "Declared Month"}</span>
                     <div className="vm-month">
-                        <button type="button" className="vm-month-btn" onClick={() => goMonth(-1)} aria-label="Previous month" title="Previous month">‹</button>
-                        <input type="month" className="input" value={month} onChange={(e) => { const m = e.target.value; setMonth(m); if (/^\d{4}-\d{2}$/.test(m)) load(m, m); }} aria-label="Declared month" />
-                        <button type="button" className="vm-month-btn" onClick={() => goMonth(1)} aria-label="Next month" title="Next month">›</button>
+                        <button type="button" className="vm-month-btn" onClick={() => goMonth(-1)} aria-label={period === "quarter" ? "Previous quarter" : "Previous month"} title={period === "quarter" ? "Previous quarter" : "Previous month"}>‹</button>
+                        {period === "quarter" ? (
+                            <div className="vm-quarter">
+                                <SearchSelect value={quarter} onChange={(q) => { if (!q) return; setQuarter(q); load(qStart(q), qEnd(q)); }} options={quarterOpts}
+                                    searchPlaceholder="Search quarter..." aria-label="Quarter" />
+                            </div>
+                        ) : (
+                            <input type="month" className="input" value={month} onChange={(e) => { const m = e.target.value; setMonth(m); if (/^\d{4}-\d{2}$/.test(m)) load(m, m); }} aria-label="Declared month" />
+                        )}
+                        <button type="button" className="vm-month-btn" onClick={() => goMonth(1)} aria-label={period === "quarter" ? "Next quarter" : "Next month"} title={period === "quarter" ? "Next quarter" : "Next month"}>›</button>
                     </div>
                 </div>
                 <label className="vs-field">
@@ -872,7 +918,7 @@ export default function VATManagement() {
                     <input className="input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Client" />
                 </label>
                 <div className="vs-actions">
-                    <button type="button" className="btn btn-primary" onClick={() => { load(); loadVm(month); }} disabled={loading}>{loading ? "Loading…" : "Refresh"}</button>
+                    <button type="button" className="btn btn-primary" onClick={() => { load(); loadVm(vmKeyOf({ from, to })); }} disabled={loading}>{loading ? "Loading…" : "Refresh"}</button>
                     <div className="vs-menu-wrap">
                         <button type="button" className="btn" onClick={() => setListMenu((m) => !m)} disabled={!shown.length || printing} aria-expanded={listMenu}>
                             {printing ? "Printing…" : "Print ▾"}
@@ -1053,7 +1099,7 @@ export default function VATManagement() {
                                     <textarea className="input" rows={2} value={manage.remarks} maxLength={2000} disabled={st === "Resolved"}
                                         onChange={(e) => setManage((m) => ({ ...m, remarks: e.target.value }))}
                                         placeholder={st === "Resolved" ? "Resolved – no more adjustment logs." : "Remarks – why is this adjustment needed?"} aria-label="Remarks" />
-                                    <button type="button" className="btn btn-primary vm-m-save" onClick={() => setAsk("save")} disabled={manage.saving || !a.amount || st === "Resolved"}
+                                    <button type="button" className="btn btn-primary vm-m-save" onClick={() => setAsk("save")} disabled={st === "Resolved"}
                                         title={st === "Resolved" ? "Already resolved" : undefined}>
                                         {manage.saving ? "Saving…" : st === "Resolved" ? "🔒 Resolved" : "Save log"}
                                     </button>
