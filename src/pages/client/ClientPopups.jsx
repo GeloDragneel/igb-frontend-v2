@@ -69,6 +69,8 @@ const toForm = (c, socials = []) => ({
     date_registered: day(c?.date_registered),
     compliance_ids: str(c?.compliance_ids).split(",").map((x) => x.trim()).filter(Boolean),
     is_top_withholding_agent: Number(c?.is_top_withholding_agent || 0) === 1,
+    // m_client.is_active – an inactive client can't log in on the mobile app
+    is_active: Number(c?.is_active ?? 1) === 1,
     socials: socialMap(socials),
 });
 
@@ -276,6 +278,7 @@ export function ClientPopup({ clientNum, L, hasRdo, onClose, onChanged }) {
             Object.keys(body).forEach((k) => { if (body[k] === "") body[k] = null; });
             body.compliance_ids = form.compliance_ids.map(Number);
             body.is_top_withholding_agent = !!form.is_top_withholding_agent;
+            body.is_active = !!form.is_active;
             if (socialList.length) {
                 body.socials = socialList.flatMap((x) => valuesOf(x.id).map((v) => v.trim()).filter(Boolean)
                     .map((v) => ({ social_list_id: Number(x.id), value: v })));
@@ -431,6 +434,10 @@ export function ClientPopup({ clientNum, L, hasRdo, onClose, onChanged }) {
                                             <span className="field-label">Client status <b className="st-req">*</b></span>
                                             <SearchSelect value={form.status_id} options={opts(L.status)} onChange={(v) => set({ status_id: v })} aria-label="Client status" />
                                         </div>
+                                        <label className="st-switch-row" title="Inactive = this client's logins can't use the mobile app">
+                                            <input type="checkbox" checked={!!form.is_active} onChange={(e) => set({ is_active: e.target.checked })} />
+                                            <span>Active</span>
+                                        </label>
                                     </div>
                                     <p className="st-note"><b className="st-req">*</b> Required</p>
                                 </>
