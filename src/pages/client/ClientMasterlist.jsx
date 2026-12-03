@@ -12,7 +12,6 @@ const ENDPOINT = { clients: "/clients", accounts: "/client-accounts", assigned: 
 const val = (v) => (v === null || v === undefined || v === "" ? "—" : String(v));
 
 export default function ClientMasterlist() {
-    n
     const notify = useToast();
     const [meta, setMeta] = useState(null); // { lookups, has_rdo }
     const [tab, setTab] = useState("clients");
