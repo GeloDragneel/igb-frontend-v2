@@ -698,9 +698,11 @@ function InvoiceForm({ lookups, setLookups, data, onReload }) {
                         <div className="inv-head-right">
                             {!isBilling && isAuditor && saved && (
                                 <>
-                                    <button type="button" className="btn btn-audit btn-sm inv-head-audit" onClick={() => setShowAudit(true)}>
-                                        <Icon name="check" size={15} /> Audit
-                                    </button>
+                                    {!/VOID/i.test(f.status) && (
+                                        <button type="button" className="btn btn-audit btn-sm inv-head-audit" onClick={() => setShowAudit(true)}>
+                                            <Icon name="check" size={15} /> Audit
+                                        </button>
+                                    )}
                                     <div className="inv-nav" role="group" aria-label="Browse invoices">
                                         <button
                                             type="button"
