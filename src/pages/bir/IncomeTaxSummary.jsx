@@ -243,22 +243,26 @@ export function calc(st, months, brackets, corporate) {
     const E = sumRows(st.expenses, months);
     const per = (f) => Object.fromEntries(months.map((m) => [m, f(m)]));
 
-    // Merchandise Inventory, Beginning / Ending: no data (left blank, counted as 0)
+    // Merchandise Inventory, Beginning / Ending: typed in (Sub Total + Adjustment), not per month
     const begVals = zeroValues(months), endVals = zeroValues(months);
-    const begFirst = 0;
-    const endLast = 0;
+    const beg = st.beg || { total: 0, adjustment: 0 };
+    const end = st.end || { total: 0, adjustment: 0 };
+    const begFirst = Number(beg.total) || 0;
+    const endLast = Number(end.total) || 0;
+    const begAdj = Number(beg.adjustment) || 0;
+    const endAdj = Number(end.adjustment) || 0;
     const inv = {
-        beg: { values: begVals, subtotal: 0, adjustment: 0, total: 0 },
-        end: { values: endVals, subtotal: 0, adjustment: 0, total: 0 },
+        beg: { values: begVals, subtotal: begFirst, adjustment: begAdj, total: begFirst + begAdj },
+        end: { values: endVals, subtotal: endLast, adjustment: endAdj, total: endLast + endAdj },
     };
 
-    const cogas = { values: per((m) => begVals[m] + P.values[m]), subtotal: begFirst + P.total, adjustment: P.adjustment };
+    const cogas = { values: per((m) => begVals[m] + P.values[m]), subtotal: begFirst + P.total, adjustment: P.adjustment + begAdj };
     cogas.total = cogas.subtotal + cogas.adjustment;
 
     const cogsVals = per((m) => begVals[m] + P.values[m] - endVals[m]);   // = cost of sales of the month
     const gross = per((m) => S.values[m] - cogsVals[m]);
     const subCOGS = begFirst + P.total - endLast;
-    const adjCOGS = P.adjustment;
+    const adjCOGS = P.adjustment + begAdj - endAdj;
     const subGross = S.total - subCOGS;
     const adjGross = S.adjustment - adjCOGS;
     const subSubj = subGross - E.total;
@@ -548,11 +552,11 @@ export default function IncomeTaxSummary({ embedded = false, userIds = "", from:
         st.sales.filter(keep).forEach(rowLine);
         line("sum", "TOTAL SALES", c.S.values, c.S.total, c.S.adjustment, c.S.total + c.S.adjustment);
         add("sec", ["COST OF SALES"]);
-        add("row", ["Merchandise Inventory, Beginning", ...blank, "", "", ""]);
+        fieldLine("Merchandise Inventory, Beginning", st.beg);
         st.purchases.filter(keep).forEach(rowLine);
         calcLine("row", "Total cost of goods available for sale", c.cogas);
         (st.costs || []).forEach((r) => line("row", `Less: ${r.label}`, r.values, r.total, null, r.total));
-        add("row", ["Merchandise Inventory, Ending", ...blank, "", "", ""]);
+        fieldLine("Less: Merchandise Inventory, Ending", st.end);
         calcLine("bold", "TOTAL COST OF GOODS SOLD", c.totalCOGS);
         calcLine("bold", "GROSS AMOUNT", c.gross);
         calcLine("row", "Gross Profit Rate", c.gpr, true);
@@ -809,11 +813,11 @@ export default function IncomeTaxSummary({ embedded = false, userIds = "", from:
                                     {sumRow("sales-total", "TOTAL SALES", c.S)}
 
                                     {section("COST OF SALES", "purchases")}
-                                    {invRow("beg", "Merchandise Inventory, Beginning")}
+                                    {fieldRow("beg", "Merchandise Inventory, Beginning")}
                                     {st.purchases.map((r) => drillRow("purchases", r))}
                                     {calcRow("cogas", "Total cost of goods available for sale", c.cogas)}
                                     {(st.costs || []).map(costRow)}
-                                    {invRow("end", "Merchandise Inventory, Ending")}
+                                    {fieldRow("end", "Merchandise Inventory, Ending")}
                                     {calcRow("cogs", "TOTAL COST OF GOODS SOLD", c.totalCOGS, { bold: true })}
                                     {gap("g1")}
                                     {calcRow("gross", "GROSS AMOUNT", c.gross, { bold: true })}
