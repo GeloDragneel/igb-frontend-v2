@@ -657,7 +657,8 @@ function LoanApply({ lk, onClose, onDone, onFail }) {
     setF((p) => ({
       ...p, lending_setting_id: id, ...(s && {
         interest_type: s.interest_type, interest_rate: s.interest_rate, fixed_interest: s.fixed_interest, penalty_rate_per_day: s.penalty_rate_per_day,
-        due_frequency: s.interest_type === "flat" ? (p.due_frequency || "semi_monthly") : p.due_frequency
+        // weekly is flat per week only: another interest type goes back to monthly
+        due_frequency: s.interest_type === "flat" ? (p.due_frequency || "semi_monthly") : p.due_frequency === "weekly" ? "monthly" : p.due_frequency
       })
     }));
   };
@@ -700,7 +701,7 @@ function LoanApply({ lk, onClose, onDone, onFail }) {
             <legend>Amount</legend>
             <div className="ln-row is-3">
               <Field label="Principal"><input type="number" min="1" className="input" value={f.principal} onChange={set("principal")} placeholder="0.00" autoFocus /></Field>
-              <Field label={flat ? "Terms (number of dues)" : "Term (months)"}><input type="number" min="1" className="input" value={f.term_months} onChange={set("term_months")} /></Field>
+              <Field label={flat ? (f.due_frequency === "weekly" ? "Installments (weeks)" : "Terms (number of dues)") : "Term (months)"}><input type="number" min="1" className="input" value={f.term_months} onChange={set("term_months")} /></Field>
               <Field label="Release date"><input type="date" className="input" value={f.date_released} onChange={set("date_released")} /></Field>
             </div>
           </fieldset>
@@ -709,14 +710,14 @@ function LoanApply({ lk, onClose, onDone, onFail }) {
             <legend>Interest & penalty</legend>
             <div className="ln-row is-3">
               <Field label="Interest">
-                <select className="input" value={f.interest_type} onChange={(e) => setF((p) => ({ ...p, interest_type: e.target.value }))}>
+                <select className="input" value={f.interest_type} onChange={(e) => setF((p) => ({ ...p, interest_type: e.target.value, ...(p.due_frequency === "weekly" && ["per_month", "per_day"].includes(e.target.value) ? { due_frequency: "monthly" } : {}) }))}>
                   <option value="flat">Flat · rate per due</option>
                   <option value="per_month">Per month</option><option value="per_day">Per day</option><option value="fixed">Fixed amount</option>
                 </select>
               </Field>
               {f.interest_type === "fixed"
                 ? <Field label="Fixed interest"><input type="number" min="0" step="0.01" className="input" value={f.fixed_interest} onChange={set("fixed_interest")} /></Field>
-                : <Field label={`Rate (% ${flat ? "per due" : f.interest_type === "per_day" ? "per day" : "per month"})`}><input type="number" step="0.01" min="0" className="input" value={asPct(f.interest_rate)} onChange={fromPct("interest_rate")} /></Field>}
+                : <Field label={`Rate (% ${flat ? (f.due_frequency === "weekly" ? "per week" : "per due") : f.interest_type === "per_day" ? "per day" : "per month"})`}><input type="number" step="0.01" min="0" className="input" value={asPct(f.interest_rate)} onChange={fromPct("interest_rate")} /></Field>}
               <Field label="Penalty (% per day)" hint="on the overdue amount"><input type="number" step="0.01" min="0" className="input" value={asPct(f.penalty_rate_per_day)} onChange={fromPct("penalty_rate_per_day")} /></Field>
             </div>
           </fieldset>
@@ -725,7 +726,8 @@ function LoanApply({ lk, onClose, onDone, onFail }) {
             <legend>Payment</legend>
             <div className="ln-row is-2">
               <Field label="Dues">
-                <select className="input" value={f.due_frequency} onChange={set("due_frequency")}>
+                {/* Weekly = flat: rate per week on the original amount, term = number of weekly installments (like LN-0147) */}
+                <select className="input" value={f.due_frequency} onChange={(e) => setF((p) => ({ ...p, due_frequency: e.target.value, ...(e.target.value === "weekly" && p.interest_type !== "fixed" ? { interest_type: "flat" } : {}) }))}>
                   <option value="semi_monthly">Twice a month (15th / end)</option><option value="monthly">Monthly</option>
                   <option value="weekly">Weekly</option>
                 </select>
