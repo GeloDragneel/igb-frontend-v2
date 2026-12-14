@@ -96,6 +96,7 @@ import ReturnAr from "./pages/billing/ReturnAr";
 
 import ClientMasterlist from "./pages/client/ClientMasterlist";
 import ClientMasterFile from "./pages/client/ClientMasterFile";
+import Broadcast from "./pages/client/Broadcast";
 
 import AuditMonitoring from "./pages/monitoring/AuditMonitoring";
 import Reconciliation from "./pages/monitoring/reconciliation";
@@ -249,6 +250,7 @@ const PAGES = {
 
   "/client/masterlist": ClientMasterlist,
   "/client/master-file": ClientMasterFile,
+  "/client/broadcast": Broadcast,
 
   "/monitoring/reconciliation": Reconciliation,
   "/monitoring/audit": AuditMonitoring,

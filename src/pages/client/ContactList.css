@@ -1,0 +1,195 @@
+/* Client → Contact: cellphone / telephone / email cards, several values each */
+.cl-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    align-items: start;
+}
+
+.cl-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Cellphone + Email (Telephone hidden) */
+
+.cl-card {
+    --tone: #2563eb;
+    --tone-soft: rgba(37, 99, 235, .08);
+    display: grid;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--line, #e2e8f0);
+    border-radius: 14px;
+    background: var(--card, #fff);
+    transition: border-color .15s, box-shadow .15s;
+}
+
+.cl-card:focus-within {
+    border-color: var(--tone);
+    box-shadow: 0 0 0 3px var(--tone-soft);
+}
+
+.cl-card.is-teal {
+    --tone: #0d9488;
+    --tone-soft: rgba(13, 148, 136, .1);
+}
+
+.cl-card.is-violet {
+    --tone: #7c3aed;
+    --tone-soft: rgba(124, 58, 237, .09);
+}
+
+.cl-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.cl-ico {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--tone-soft);
+    color: var(--tone);
+}
+
+.cl-ico svg {
+    width: 17px;
+    height: 17px;
+}
+
+.cl-title {
+    display: grid;
+    min-width: 0;
+    line-height: 1.25;
+}
+
+.cl-title b {
+    font-size: 13.5px;
+    color: var(--ink, #0f172a);
+}
+
+.cl-title b i {
+    font-style: normal;
+}
+
+.cl-title small {
+    font-size: 11.5px;
+    color: var(--muted, #64748b);
+}
+
+.cl-list {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cl-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.cl-input {
+    flex: 1;
+    min-width: 0;
+    height: 38px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .01em;
+}
+
+.cl-row:first-child .cl-input {
+    padding-right: 70px;
+}
+
+.cl-primary {
+    position: absolute;
+    right: 44px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--tone-soft);
+    color: var(--tone);
+    font-size: 10.5px;
+    font-weight: 700;
+    pointer-events: none;
+}
+
+.cl-row:only-child .cl-input {
+    padding-right: 12px;
+}
+
+.cl-del {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--muted, #94a3b8);
+    cursor: pointer;
+}
+
+.cl-del svg {
+    width: 14px;
+    height: 14px;
+}
+
+.cl-del:hover {
+    background: rgba(220, 38, 38, .08);
+    color: #dc2626;
+}
+
+.cl-add {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 34px;
+    border: 1px dashed var(--line, #cbd5e1);
+    border-radius: 10px;
+    background: none;
+    color: var(--tone);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.cl-add span {
+    font-size: 16px;
+    line-height: 1;
+}
+
+.cl-add:hover {
+    border-color: var(--tone);
+    background: var(--tone-soft);
+}
+
+[data-theme="dark"] .cl-card {
+    background: #0f172a;
+    border-color: rgba(148, 163, 184, .22);
+}
+
+[data-theme="dark"] .cl-title b {
+    color: #e2e8f0;
+}
+
+@media (max-width: 1100px) {
+    .cl-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .cl-grid {
+        grid-template-columns: 1fr;
+    }
+}

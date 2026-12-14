@@ -1,6 +1,7 @@
 // Client → Masterlist popups: the Settings screens (same sections, same st- / ba- / tm- classes) for any client
 import { useEffect, useMemo, useRef, useState } from "react";
 import ConfirmDialog from "../../components/ConfirmDialog";
+import "./ContactList.css";
 import Modal from "../../components/Modal";
 import SearchSelect from "../../components/SearchSelect";
 import { useToast } from "../../components/Toast";
@@ -41,6 +42,93 @@ const SOCIAL_HINT = {
 };
 const hintOf = (name) => SOCIAL_HINT[String(name || "").toLowerCase()] || ["", "#64748b"];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Contact: several cellphone / telephone / email – saved in the same column, comma separated ("+63 917 123 4567, +63 918 …")
+const splitList = (v) => String(v || "").split(/\s*[,;]\s*/).map((x) => x.trim()).filter(Boolean);
+const joinList = (l) => l.map((x) => String(x).trim()).filter(Boolean).join(", ");
+
+// PH numbers always start with +63 · old "0917…" / "63917…" / "917…" all become "+63 917 123 4567"
+const phDigits = (v) => {
+    let d = String(v || "").replace(/\D/g, "");
+    if (d.startsWith("63")) d = d.slice(2);
+    else if (d.startsWith("0")) d = d.slice(1);
+    return d;
+};
+const fmtMobile = (v) => {                       // +63 9XX XXX XXXX
+    const d = phDigits(v).slice(0, 10);
+    if (!d) return "";
+    return "+63 " + [d.slice(0, 3), d.slice(3, 6), d.slice(6, 10)].filter(Boolean).join(" ");
+};
+const fmtTel = (v) => {                          // +63 2 XXXX XXXX (Metro Manila) · +63 XX XXX XXXX (provinces)
+    const d = phDigits(v).slice(0, 10);
+    if (!d) return "";
+    const parts = d.startsWith("2") ? [d.slice(0, 1), d.slice(1, 5), d.slice(5, 9)] : [d.slice(0, 2), d.slice(2, 5), d.slice(5, 9)];
+    return "+63 " + parts.filter(Boolean).join(" ");
+};
+const MOBILE_RE = /^\+63 9\d{2} \d{3} \d{4}$/;
+
+const CONTACT_ICON = {
+    mobile: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5" /><path d="M11 18h2" /></svg>,
+    tel: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z" /></svg>,
+    mail: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>,
+};
+
+function MultiField({ label, required, value, onChange, type = "text", inputMode, placeholder, addLabel, format, prefix, icon = "mobile", tone = "blue", hint }) {
+    // own list of boxes (an empty new box stays until it is filled or removed); the form gets "a, b"
+    const [list, setList] = useState(() => { const l = splitList(value).map((x) => (format ? format(x) : x)); return l.length ? l : [""]; });
+    const last = useRef(null);
+    const box = useRef(null);
+    useEffect(() => {                                     // another record loaded → take its values
+        if (value !== last.current) {
+            const l = splitList(value).map((x) => (format ? format(x) : x));
+            if (joinList(l) !== joinList(list)) setList(l.length ? l : [""]);
+        }
+    }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+    const put = (next) => {
+        setList(next);
+        const joined = joinList(next);
+        last.current = joined;
+        onChange(joined);
+    };
+    const setAt = (i, raw) => {
+        const v = format ? format(raw) : raw.replace(/[,;]/g, "");
+        put(list.map((x, j) => (j === i ? v : x)));
+    };
+    const add = () => {
+        setList((l) => [...l, prefix || ""]);
+        requestAnimationFrame(() => { const ins = box.current?.querySelectorAll("input"); ins?.[ins.length - 1]?.focus(); });
+    };
+    const filled = list.filter((x) => String(x).trim() && x.trim() !== String(prefix || "").trim()).length;
+    return (
+        <section className={`cl-card is-${tone}`} ref={box}>
+            <header className="cl-head">
+                <span className="cl-ico" aria-hidden="true">{CONTACT_ICON[icon]}</span>
+                <div className="cl-title">
+                    <b>{label}{required && <i className="st-req"> *</i>}</b>
+                    <small>{hint || (filled ? `${filled} saved` : "None yet")}</small>
+                </div>
+            </header>
+            <ul className="cl-list">
+                {list.map((v, i) => (
+                    <li key={i} className="cl-row">
+                        <input className="input cl-input" type={type} inputMode={inputMode} value={v} placeholder={placeholder}
+                            onFocus={(e) => { if (prefix && !e.target.value) { const n = [...list]; n[i] = prefix; setList(n); } }}
+                            onBlur={() => { if (prefix && list[i].trim() === prefix.trim()) put(list.map((x, j) => (j === i ? "" : x))); }}
+                            onChange={(e) => setAt(i, e.target.value)} aria-label={`${label} ${i + 1}`} />
+                        {i === 0 && list.length > 1 && <span className="cl-primary">Primary</span>}
+                        {list.length > 1 && (
+                            <button type="button" className="cl-del" onClick={() => put(list.filter((_, j) => j !== i))} aria-label={`Remove ${label} ${i + 1}`} title="Remove">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+                            </button>
+                        )}
+                    </li>
+                ))}
+            </ul>
+            <button type="button" className="cl-add" onClick={add}>
+                <span aria-hidden="true">+</span> {addLabel || "Add another"}
+            </button>
+        </section>
+    );
+}
 // [{social_list_id, value}] → { [social_list_id]: ["value", …] }
 const socialMap = (list) => {
     const m = {};
@@ -247,7 +335,11 @@ export function ClientPopup({ clientNum, L, hasRdo, onClose, onChanged }) {
     const missing = () => {
         if (!form.last_name.trim()) return ["profile", "Last name is required."];
         if (!form.status_id) return ["profile", "Client status is required."];
-        if (!form.phone_num.trim()) return ["contact", "Cellphone number is required."];
+        if (!splitList(form.phone_num).length) return ["contact", "Cellphone number is required."];
+        const badMobile = splitList(form.phone_num).find((v) => !MOBILE_RE.test(fmtMobile(v)));
+        if (badMobile) return ["contact", `Cellphone number must be +63 9XX XXX XXXX: ${badMobile}`];
+        const badContactMail = splitList(form.email_address).map((v) => v.trim()).find((v) => v && !EMAIL_RE.test(v));
+        if (badContactMail) return ["contact", `Not a valid email: ${badContactMail}`];
         const mailId = socialList.find((x) => String(x.name).toLowerCase() === "email")?.id;
         const badMail = mailId ? valuesOf(mailId).map((v) => v.trim()).find((v) => v && !EMAIL_RE.test(v)) : null;
         if (badMail) return ["socials", `Not a valid email: ${badMail}`];
@@ -275,6 +367,9 @@ export function ClientPopup({ clientNum, L, hasRdo, onClose, onChanged }) {
         setSaving(true);
         try {
             const { socials, ...body } = form;
+            body.phone_num = joinList(splitList(body.phone_num).map(fmtMobile));          // "+63 917 123 4567, +63 …"
+            body.tell_num = joinList(splitList(body.tell_num));                         // telephone: as typed (no +63)
+            body.email_address = joinList(splitList(body.email_address));
             Object.keys(body).forEach((k) => { if (body[k] === "") body[k] = null; });
             body.compliance_ids = form.compliance_ids.map(Number);
             body.is_top_withholding_agent = !!form.is_top_withholding_agent;
@@ -446,19 +541,16 @@ export function ClientPopup({ clientNum, L, hasRdo, onClose, onChanged }) {
                             {section === "contact" && (
                                 <>
                                     <h2 className="st-h">Contact</h2>
-                                    <div className="st-grid">
-                                        <label className="field">
-                                            <span className="field-label">Cellphone number <b className="st-req">*</b></span>
-                                            <input className="input" inputMode="tel" value={form.phone_num} onChange={(e) => set({ phone_num: e.target.value })} />
-                                        </label>
-                                        <label className="field">
-                                            <span className="field-label">Telephone number</span>
-                                            <input className="input" inputMode="tel" value={form.tell_num} onChange={(e) => set({ tell_num: e.target.value })} />
-                                        </label>
-                                        <label className="field st-span2">
-                                            <span className="field-label">Email address</span>
-                                            <input className="input" type="email" value={form.email_address} onChange={(e) => set({ email_address: e.target.value })} />
-                                        </label>
+                                    {/* several numbers / emails each – saved comma separated in the same column */}
+                                    <p className="st-note st-note-top">Add as many as the client has. The first one is the primary.</p>
+                                    <div className="cl-grid cl-grid-2">
+                                        <MultiField label="Cellphone number" required icon="mobile" tone="blue" inputMode="tel" placeholder="+63 9XX XXX XXXX"
+                                            addLabel="Add cellphone" format={fmtMobile} prefix="+63 " value={form.phone_num} onChange={(v) => set({ phone_num: v })} />
+                                        {/* Telephone number: hidden
+                                        <MultiField label="Telephone number" icon="tel" tone="teal" inputMode="tel" placeholder="e.g. (02) 8123 4567"
+                                            addLabel="Add telephone" value={form.tell_num} onChange={(v) => set({ tell_num: v })} /> */}
+                                        <MultiField label="Email address" icon="mail" tone="violet" type="email" placeholder="name@company.com"
+                                            addLabel="Add email" value={form.email_address} onChange={(v) => set({ email_address: v })} />
                                     </div>
                                 </>
                             )}

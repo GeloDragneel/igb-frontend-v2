@@ -650,13 +650,14 @@ function LoanApply({ lk, onClose, onDone, onFail }) {
   });
   const flat = f.interest_type === "flat";
   const [preview, setPreview] = useState(null);
+  const [previewErr, setPreviewErr] = useState("");
   const member = lk.members.find((m) => m.key === f.member_id);
   const pick = (id) => {
     const s = settings.find((x) => String(x.id) === id);
     setF((p) => ({
       ...p, lending_setting_id: id, ...(s && {
         interest_type: s.interest_type, interest_rate: s.interest_rate, fixed_interest: s.fixed_interest, penalty_rate_per_day: s.penalty_rate_per_day,
-        due_frequency: s.interest_type === "flat" ? (p.due_frequency || "semi_monthly") : p.due_frequency === "weekly" ? "monthly" : p.due_frequency
+        due_frequency: s.interest_type === "flat" ? (p.due_frequency || "semi_monthly") : p.due_frequency
       })
     }));
   };
@@ -666,8 +667,11 @@ function LoanApply({ lk, onClose, onDone, onFail }) {
   };
 
   useEffect(() => {
-    if (!(Number(f.principal) > 0) || !(Number(f.term_months) > 0)) { setPreview(null); return undefined; }
-    const id = setTimeout(() => api.post("/lending/loans/preview", body).then(setPreview).catch(() => setPreview(null)), 300);
+    if (!(Number(f.principal) > 0) || !(Number(f.term_months) > 0)) { setPreview(null); setPreviewErr(""); return undefined; }
+    // show why when the server can't compute the dues (it used to fail silently → empty panel)
+    const id = setTimeout(() => api.post("/lending/loans/preview", body)
+      .then((r) => { setPreview(r); setPreviewErr(""); })
+      .catch((e) => { setPreview(null); setPreviewErr(e.message || "Couldn't compute the dues."); }), 300);
     return () => clearTimeout(id);
   }, [f.principal, f.term_months, f.interest_type, f.interest_rate, f.fixed_interest, f.due_frequency, f.date_released]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -705,7 +709,7 @@ function LoanApply({ lk, onClose, onDone, onFail }) {
             <legend>Interest & penalty</legend>
             <div className="ln-row is-3">
               <Field label="Interest">
-                <select className="input" value={f.interest_type} onChange={(e) => setF((p) => ({ ...p, interest_type: e.target.value, due_frequency: e.target.value !== "flat" && p.due_frequency === "weekly" ? "monthly" : p.due_frequency }))}>
+                <select className="input" value={f.interest_type} onChange={(e) => setF((p) => ({ ...p, interest_type: e.target.value }))}>
                   <option value="flat">Flat · rate per due</option>
                   <option value="per_month">Per month</option><option value="per_day">Per day</option><option value="fixed">Fixed amount</option>
                 </select>
@@ -723,7 +727,7 @@ function LoanApply({ lk, onClose, onDone, onFail }) {
               <Field label="Dues">
                 <select className="input" value={f.due_frequency} onChange={set("due_frequency")}>
                   <option value="semi_monthly">Twice a month (15th / end)</option><option value="monthly">Monthly</option>
-                  {flat && <option value="weekly">Weekly</option>}
+                  <option value="weekly">Weekly</option>
                 </select>
               </Field>
               <Field label="Pay by" hint={outside ? "Outside members pay manually" : "follows Collection below"}>
@@ -746,7 +750,7 @@ function LoanApply({ lk, onClose, onDone, onFail }) {
         {/* summary + schedule */}
         <aside className="ln-side">
           {!preview ? (
-            <div className="ln-empty">Enter the principal and term to see the dues.</div>
+            <div className="ln-empty">{previewErr ? <span style={{ color: "#b91c1c" }}>{previewErr}</span> : "Enter the principal and term to see the dues."}</div>
           ) : (
             <>
               <div className="ln-due">

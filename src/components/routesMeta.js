@@ -141,6 +141,7 @@ export const NAV = [
         items: [
           { to: "/client/masterlist", label: "Masterlist" },
           { to: "/client/master-file", label: "Master File" },
+          { to: "/client/broadcast", label: "Broadcast" },
           { to: "/client/documents", label: "Document List" },
         ],
       },
