@@ -6,6 +6,7 @@ import SearchSelect from "../../components/SearchSelect";
 import { Badge, DataTable, EmployeeSelect, Field, Pager, Tabs, api, fmtDate, n2, pct, todayPH, useForm, usePaged } from "./HRShared";
 import "./Lending.css";
 import "./LendingInvest.css";
+import { apiBlob } from "../../context/AuthContext";
 
 const RATE_LABEL = { per_day: "per day", per_month: "per month", fixed: "fixed", flat: "per due · flat" };
 const rateText = (r) => (r.interest_type === "fixed" ? `${n2(r.fixed_interest)} fixed` : `${pct(r.interest_rate, 3)} ${RATE_LABEL[r.interest_type] || ""}`);
@@ -805,6 +806,19 @@ function LoanView({ id, notify, onClose, onChanged }) {
   const [remarks, setRemarks] = useState("");
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState("schedule");
+  // Print / PDF: made on the server (GET /print/loan/{id}), shown here like the Purchase Order print
+  const [pdf, setPdf] = useState(null);          // { url, name }
+  const [printing, setPrinting] = useState(false);
+  const openPdf = async () => {
+    setPrinting(true);
+    try {
+      const blob = await apiBlob(`/print/loan/${id}`);
+      setPdf({ url: URL.createObjectURL(new Blob([blob], { type: "application/pdf" })), name: `LOAN-${loan?.reference_no || id}.pdf` });
+    } catch (e) { notify(e.message || "Couldn't make the PDF.", "error"); }
+    finally { setPrinting(false); }
+  };
+  const closePdf = () => { if (pdf) URL.revokeObjectURL(pdf.url); setPdf(null); };
+  const savePdf = () => { const a = document.createElement("a"); a.href = pdf.url; a.download = pdf.name; a.click(); };
   const load = useCallback(() => { api.get(`/lending/loans/${id}`).then(setLoan).catch(() => setLoan(false)); }, [id]);
   useEffect(() => { load(); }, [load]);
   const run = (p) => { setBusy(true); return p.then((r) => { notify(r.message); load(); onChanged(); return r; }).catch(fail(notify)).finally(() => setBusy(false)); };
@@ -818,7 +832,10 @@ function LoanView({ id, notify, onClose, onChanged }) {
 
   return (
     <Modal title={loan ? `Loan ${loan.reference_no}` : "Loan"} onClose={onClose} size="lg"
-      footer={<button className="btn" onClick={onClose}>Close</button>}>
+      footer={<>
+        {loan && <button className="btn" onClick={openPdf} disabled={printing}>{printing ? "Making PDF…" : "Print / PDF"}</button>}
+        <button className="btn" onClick={onClose}>Close</button>
+      </>}>
       {loan === null && <p className="hr-muted">Loading…</p>}
       {loan === false && <p className="hr-muted">Couldn't load this loan.</p>}
       {loan && (
@@ -921,6 +938,12 @@ function LoanView({ id, notify, onClose, onChanged }) {
               ))}
           </div>
         </div>
+      )}
+      {pdf && (
+        <Modal title={`Loan · ${loan?.reference_no || id}`} onClose={closePdf} size="xxlg"
+          footer={<><button className="btn" onClick={closePdf}>Close</button><button className="btn btn-primary" onClick={savePdf}>Download PDF</button></>}>
+          <iframe src={pdf.url} title={pdf.name} style={{ width: "100%", height: "calc(100vh - 220px)", minHeight: 420, border: 0 }} />
+        </Modal>
       )}
     </Modal>
   );
