@@ -65,3 +65,10 @@
     padding: 4px 8px 4px 0;
     font-size: 12px;
 }
+
+/* HR Settings → Payroll cut-offs → Fiesta days */
+.pr-fiesta {
+    margin-top: 18px;
+    padding-top: 12px;
+    border-top: 1px solid #e2e8f0;
+}

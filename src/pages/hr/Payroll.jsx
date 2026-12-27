@@ -9,6 +9,7 @@ import "./PayrollPrint.css";
 import SupervisorOverride from "./SupervisorOverride";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import { apiBlob } from "../../context/AuthContext";
+import { useEmployeeLookups } from "./Employeeform";
 
 const nameOf = (e) => (e ? `${e.last_name}, ${e.first_name}` : "—");
 
@@ -558,9 +559,62 @@ export function PayrollCutoffs({ notify }) {
         { key: "deduct_loans", label: "Loans", render: (c) => (c.deduct_loans ? "yes" : "no") },
         { key: "act", label: "", cls: "n", render: (c) => <button type="button" className="btn btn-sm" onClick={(e) => { e.stopPropagation(); setEdit(c); }}>Edit</button> },
       ]} />
+      <FiestaDays notify={notify} />
       {edit && <CutoffModal row={edit.id ? edit : null} count={(rows || []).length} month={month} onClose={() => setEdit(null)}
         onDone={(m) => { notify(m); setEdit(null); load(); }} onFail={(e) => notify(e.message || "Couldn't save.", "error")} />}
     </section>
+  );
+}
+
+/* HR Settings → Fiesta days (local): worked on a work day of the shift = double pay (FIESTA rate) · rest day = not counted
+   · birthday needs nothing here: it is the employee's Birthdate (BDAY rate) · not worked = file Birthday / Fiesta Leave */
+function FiestaDays({ notify }) {
+  const [year, setYear] = useState(Number(todayPH().slice(0, 4)));
+  const [rows, setRows] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const lk = useEmployeeLookups();
+  const load = useCallback(() => { api.get(`/hr/fiestas?year=${year}`).then(setRows).catch((e) => { notify(e.message || "Couldn't load the fiestas.", "error"); setRows([]); }); }, [year, notify]);
+  useEffect(() => { load(); }, [load]);
+  const save = () => {
+    const body = { fiesta_date: edit.fiesta_date, name: edit.name, company_caid: edit.company_caid ? Number(edit.company_caid) : null, is_active: true };
+    (edit.id ? api.put(`/hr/fiestas/${edit.id}`, body) : api.post("/hr/fiestas", body))
+      .then((r) => { notify(r.message); setEdit(null); load(); }).catch((e) => notify(e.message || "Couldn't save.", "error"));
+  };
+  const remove = (f) => api.del(`/hr/fiestas/${f.id}`).then((r) => { notify(r.message); load(); }).catch((e) => notify(e.message || "Couldn't remove.", "error"));
+  return (
+    <div className="pr-fiesta">
+      <header className="hr-section-head">
+        <div><h5>Fiesta days · {year}</h5><span className="hr-muted">Worked on a work day of the shift = double pay · rest day not counted · birthday comes from each employee's Birthdate</span></div>
+        <div className="hr-actions">
+          <div className="pr-year">
+            <button type="button" onClick={() => setYear((y) => y - 1)} aria-label="Previous year">‹</button><b>{year}</b>
+            <button type="button" onClick={() => setYear((y) => y + 1)} aria-label="Next year">›</button>
+          </div>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setEdit({ fiesta_date: `${year}-01-01`, name: "", company_caid: "" })}>New fiesta</button>
+        </div>
+      </header>
+      <DataTable loading={!rows} rows={rows || []} empty={`No fiesta in ${year}.`} onRow={(f) => setEdit({ ...f, company_caid: f.company_caid ? String(f.company_caid) : "" })} cols={[
+        { key: "fiesta_date", label: "Date", render: (f) => fmtDate(f.fiesta_date) },
+        { key: "name", label: "Fiesta", render: (f) => <b>{f.name}</b> },
+        { key: "company", label: "Company / branch", render: (f) => f.company || "All" },
+        { key: "act", label: "", cls: "n", render: (f) => <button type="button" className="btn btn-sm" onClick={(e) => { e.stopPropagation(); remove(f); }}>Remove</button> },
+      ]} />
+      {edit && (
+        <Modal title={edit.id ? `Fiesta · ${edit.name}` : "New fiesta"} onClose={() => setEdit(null)}
+          footer={<><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn btn-primary" disabled={!edit.fiesta_date || !edit.name.trim()} onClick={save}>Save</button></>}>
+          <div className="hr-form">
+            <Field label="Date"><input type="date" className="input" value={edit.fiesta_date?.slice(0, 10) || ""} onChange={(e) => setEdit({ ...edit, fiesta_date: e.target.value })} /></Field>
+            <Field label="Fiesta"><input className="input" value={edit.name} maxLength={150} placeholder="e.g. Gingoog City Fiesta" onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+            <Field label="Company / branch" wide hint="Blank = every company / branch">
+              <select className="input" value={edit.company_caid} onChange={(e) => setEdit({ ...edit, company_caid: e.target.value })}>
+                <option value="">All</option>
+                {(lk?.companies || []).map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+              </select>
+            </Field>
+          </div>
+        </Modal>
+      )}
+    </div>
   );
 }
 

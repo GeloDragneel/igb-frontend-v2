@@ -5,6 +5,8 @@ import { useToast } from "../../components/Toast";
 import { Badge, DataTable, EmployeeSelect, Field, PageHead, Tabs, api, fmtDate, fmtTime, mins, todayPH, useForm } from "./HRShared";
 
 const STATUSES = [["pending", "Pending"], ["approved", "Approved"], ["rejected", "Rejected"], ["cancelled", "Cancelled"], ["", "All"]];
+const WORK_TYPES = { BW: "worked on birthday · double pay", FW: "worked on fiesta · double pay" };   // filed + approved → payroll pays double that day
+const typeLabel = (t) => WORK_TYPES[String(t.code).toUpperCase()] || (t.is_paid ? "" : "unpaid");
 const who = (e) => (e ? `${e.last_name}, ${e.first_name}` : "—");
 
 export function ManageOvertime() {
@@ -133,13 +135,14 @@ function LeaveForm({ onClose, onDone, onFail }) {
   return (
     <Modal title="File leave" onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={save} disabled={!f.leave_type_id || !f.reason}>File</button></>}>
-      <p className="hr-note">Days are counted on the employee's work days only (rest days and holidays are skipped).</p>
+      <p className="hr-note">Days are counted on the employee's work days only (rest days and holidays are skipped).
+        {" "}Birthday / Fiesta: <b>BW / FW</b> if he works that day (double pay) · <b>BL / FL</b> if he takes the day off (paid leave).</p>
       <div className="hr-form">
         <div className="hr-field is-wide"><span className="field-label">Employee (empty = me)</span><EmployeeSelect value={f.employee_id} onChange={(v) => set("employee_id", v)} /></div>
         <Field label="Leave type" wide>
           <select className="input" value={f.leave_type_id} onChange={set("leave_type_id")}>
             <option value="">Select…</option>
-            {types.map((t) => <option key={t.id} value={t.id}>{t.code} · {t.name}{t.is_paid ? "" : " (unpaid)"}</option>)}
+            {types.map((t) => <option key={t.id} value={t.id}>{t.code} · {t.name}{typeLabel(t) ? ` (${typeLabel(t)})` : ""}</option>)}
           </select>
         </Field>
         <Field label="From"><input type="date" className="input" value={f.date_from} onChange={set("date_from")} /></Field>
