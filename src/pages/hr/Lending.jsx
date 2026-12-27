@@ -7,6 +7,7 @@ import { Badge, DataTable, EmployeeSelect, Field, Pager, Tabs, api, fmtDate, n2,
 import "./Lending.css";
 import "./LendingInvest.css";
 import "./LendingTotals.css";
+import "./LendingDeduction.css";
 import { apiBlob } from "../../context/AuthContext";
 
 const RATE_LABEL = { per_day: "per day", per_month: "per month", fixed: "fixed", flat: "per due · flat" };
@@ -144,6 +145,11 @@ function CashoutSheet({ notify, tick, refresh }) {
   const [sort, setSort] = useState(DEFAULT_SORT);
   const [open, setOpen] = useState(null);
   const [batch, setBatch] = useState(false);
+  const [dedOpen, setDedOpen] = useState(null);     // investment id of the row whose Deduction was clicked
+  // pending deductions per investment (loans paid from the cash-out / amounts with remarks)
+  const [ded, setDed] = useState({ by_investment: {}, total: 0 });
+  useEffect(() => { api.get("/lending/deductions").then(setDed).catch(() => setDed({ by_investment: {}, total: 0 })); }, [tick]);
+  const dedOf = (id) => Number(ded.by_investment?.[id] || 0);
   const pg = useServerPage("/lending/cashout-sheet", { as_of: asOf, period: Number(period) || 11, q, sort: sort.key, dir: sort.dir }, tick);
   const t = pg.data?.totals;
   const head = (key, label, right) => <SortHead k={key} label={label} sort={sort} setSort={setSort} right={right} />;
@@ -153,6 +159,7 @@ function CashoutSheet({ notify, tick, refresh }) {
         <label className="ln-inline">As of <input type="date" className="input" value={asOf} onChange={(e) => e.target.value && setAsOf(e.target.value)} /></label>
         <label className="ln-inline">Period <input type="number" min="1" step="0.5" className="input ln-num" value={period} onChange={(e) => setPeriod(e.target.value)} /> mo</label>
         <input className="input ln-search" type="search" placeholder="Search ref #, investor, ID…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search investors" />
+        {/* <button type="button" className="btn btn-sm" onClick={() => setDedOpen(true)}>Deduction</button>   → one button on each row */}
         <button type="button" className="btn btn-primary btn-sm" onClick={() => setBatch(true)}>Cashout</button>
       </SectionBar>
       {t && (
@@ -164,10 +171,10 @@ function CashoutSheet({ notify, tick, refresh }) {
           {t.for_management !== null && <div className="is-green"><small>For management</small><b>{n2(t.for_management)}</b></div>}
         </div>
       )}
-      <DataTable loading={pg.loading} rows={pg.rows} totals={["capital", "share_full", "interest", "capital_interest", "cashed_out"]} onRow={(r) => setOpen(r.id)}
+      <DataTable loading={pg.loading} rows={pg.rows} /* totals={["capital", "share_full", "interest", "capital_interest", "cashed_out"]}  per page → all investors below */ onRow={(r) => setOpen(r.id)}
         empty={q ? "No investor matches the search." : "No active investment."}
         cols={[
-          { key: "reference_no", label: head("reference_no", "Ref #"), render: (r) => <><b>{r.reference_no}</b><span className="hr-sub">{fmtDate(r.date_invested)}{r.deposits > 1 ? ` · ${r.deposits} deposits` : ""}</span></> },
+          { key: "reference_no", label: head("reference_no", "Ref #"), render: (r) => <><b>{r.reference_no}</b><span className="hr-sub">{fmtDate(r.date_invested)}</span>{/* {r.deposits > 1 && <span className="hr-sub">{r.deposits} deposits</span>} */}</> },
           { key: "name", label: head("name", "Investor"), render: (r) => <>{r.name}{r.code && <span className="hr-sub">{r.code}</span>}</> },
           { key: "capital", label: head("capital", "Capital", true), cls: "n", money: true },
           { key: "share_pct", label: head("share_pct", "Share %", true), cls: "n", render: (r) => Number(r.share_pct).toFixed(4) },
@@ -176,18 +183,43 @@ function CashoutSheet({ notify, tick, refresh }) {
           { key: "interest", label: head("interest", "Interest earned", true), cls: "n", money: true },
           { key: "capital_interest", label: head("capital_interest", "Capital + interest", true), cls: "n", render: (r) => <b>{n2(r.capital_interest)}</b> },
           { key: "cashed_out", label: head("cashed_out", "Cashed out", true), cls: "n", money: true },
+          // each investor: his deduction + the button to add / change it
+          {
+            key: "deduction", label: "Deduction", cls: "n", render: (r) => (
+              <span className="ln-ded-cell">
+                {dedOf(r.id) ? <span className="ln-ded">{n2(dedOf(r.id))}</span> : <span className="hr-muted">—</span>}
+                <button type="button" className="btn btn-sm" onClick={(e) => { e.stopPropagation(); setDedOpen(r.id); }}>Apply</button>
+              </span>
+            )
+          },
+          { key: "net", label: "Net", cls: "n", render: (r) => <b>{n2(Number(r.capital_interest) - dedOf(r.id))}</b> },
         ]} />
+      {/* totals of ALL investors of the filter (every page), from the server's totals
+          share % = their capital ÷ total capital (100% when nothing is searched) · profit share = that % of the net profit */}
+      {t && (() => {
+        const share = t.total_capital > 0 ? (t.capital / t.total_capital) * 100 : 0;
+        return (
+          <AllTotals count={pg.pager.total} label="investor(s)" items={[
+            ["Capital", t.capital], ["Share %", q ? share : 100], ["Profit share", q ? (share / 100) * t.profit : t.profit],
+            ["Interest earned", t.interest], ["Capital + interest", t.capital_interest], ["Cashed out", t.cashed_out],
+            ...(q ? [] : [["Deduction", ded.total || 0], ["Net", t.capital_interest - (ded.total || 0)]]),
+          ]} />
+        );
+      })()}
       <Pager {...pg.pager} label="investor(s)" />
       {open && <InvestmentView id={open} notify={notify} onClose={() => setOpen(null)} onChanged={refresh} />}
-      {batch && <CashoutBatch asOf={asOf} period={Number(period) || 11} notify={notify} onClose={() => setBatch(false)}
+      {batch && <CashoutBatch asOf={asOf} period={Number(period) || 11} notify={notify} ded={ded} onClose={() => setBatch(false)}
         onDone={(msg) => { notify(msg); setBatch(false); refresh(); }} />}
+      {dedOpen && <DeductionModal investmentId={dedOpen} asOf={asOf} period={Number(period) || 11} notify={notify} onClose={() => setDedOpen(null)}
+        onChanged={() => { api.get("/lending/deductions").then(setDed).catch(() => { }); }} />}
     </section>
   );
 }
 
 /* Cashout popup: every active investor · check who cashes out · Retain capital (only the interest is paid)
    · Retain interest (that % of the interest stays in the fund as capital — default from Settings) */
-function CashoutBatch({ asOf, period, notify, onClose, onDone }) {
+function CashoutBatch({ asOf, period, notify, onClose, onDone, ded = { by_investment: {} } }) {
+  const dedOf = (id) => Number(ded.by_investment?.[id] || 0);
   const [rows, setRows] = useState(null);
   const [pick, setPick] = useState({});
   const [defPct, setDefPct] = useState(30);
@@ -216,7 +248,7 @@ function CashoutBatch({ asOf, period, notify, onClose, onDone }) {
   };
   const shown = (rows || []).filter((r) => !q.trim() || [r.name, r.code, r.reference_no].some((v) => String(v || "").toLowerCase().includes(q.trim().toLowerCase())));
   const chosen = (rows || []).filter((r) => pick[r.id]?.on);
-  const sum = chosen.reduce((a, r) => { const c = calc(r); return { pay: a.pay + c.pay, retained: a.retained + c.retained, left: a.left + c.left }; }, { pay: 0, retained: 0, left: 0 });
+  const sum = chosen.reduce((a, r) => { const c = calc(r); return { pay: a.pay + c.pay, retained: a.retained + c.retained, left: a.left + c.left, ded: a.ded + dedOf(r.id) }; }, { pay: 0, retained: 0, left: 0, ded: 0 });
   const allOn = shown.length > 0 && shown.every((r) => pick[r.id]?.on);
   const allCap = shown.length > 0 && shown.every((r) => pick[r.id]?.cap);
   const allInt = shown.length > 0 && shown.every((r) => pick[r.id]?.int);
@@ -227,12 +259,24 @@ function CashoutBatch({ asOf, period, notify, onClose, onDone }) {
     api.post("/lending/cashout-batch", {
       date: asOf, period,
       items: chosen.map((r) => ({ investment_id: r.id, retain_capital: !!pick[r.id].cap, retain_interest: !!pick[r.id].int, retain_pct: Number(pick[r.id].pct || 0) })),
-    }).then((r) => onDone(r.message)).catch(fail(notify)).finally(() => setBusy(false));
+    })
+      // then the pending deductions of the investors cashed out: their loan deductions are posted as loan payments
+      .then(async (r) => {
+        const ids = chosen.filter((x) => dedOf(x.id) > 0).map((x) => x.id);
+        if (!ids.length) return onDone(r.message);
+        try {
+          const a = await api.post("/lending/deductions/apply", { investment_ids: ids, date: asOf });
+          onDone(`${r.message} ${a.message}`);
+        } catch (e) {
+          onDone(`${r.message} Deductions NOT applied: ${e.message || "error"} · apply them again from Deduction.`);
+        }
+      })
+      .catch(fail(notify)).finally(() => setBusy(false));
   };
   return (
     <Modal title={`Cashout · ${fmtDate(asOf)} · period ${period} mo`} onClose={onClose} size="xxlg"
       footer={<>
-        <span className="ln-cb-sum">{chosen.length} selected · pay <b>{n2(sum.pay)}</b> · retained interest <b>{n2(sum.retained)}</b> · stays invested <b>{n2(sum.left)}</b></span>
+        <span className="ln-cb-sum">{chosen.length} selected · pay <b>{n2(sum.pay)}</b>{sum.ded > 0 && <> − deductions <b>{n2(sum.ded)}</b> = net <b>{n2(sum.pay - sum.ded)}</b></>} · retained interest <b>{n2(sum.retained)}</b> · stays invested <b>{n2(sum.left)}</b></span>
         <button className="btn" onClick={onClose}>Cancel</button>
         <button className="btn btn-primary" disabled={busy || !chosen.length} onClick={save}>{busy ? "Saving…" : `Cash out ${n2(sum.pay)}`}</button>
       </>}>
@@ -277,8 +321,209 @@ function CashoutBatch({ asOf, period, notify, onClose, onDone }) {
           },
           { key: "retained", label: "Retained", cls: "n", render: (r) => (pick[r.id]?.on ? n2(calc(r).retained) : "—") },
           { key: "pay", label: "To cash out", cls: "n", render: (r) => (pick[r.id]?.on ? <b>{n2(calc(r).pay)}</b> : "—") },
+          { key: "ded", label: "Deduction", cls: "n", render: (r) => (dedOf(r.id) ? <span className="ln-ded">{n2(dedOf(r.id))}</span> : "—") },
+          { key: "net", label: "Net", cls: "n", render: (r) => (pick[r.id]?.on ? <b>{n2(calc(r).pay - dedOf(r.id))}</b> : "—") },
           { key: "left", label: "Stays invested", cls: "n", render: (r) => (pick[r.id]?.on ? n2(calc(r).left) : "—") },
         ]} />
+    </Modal>
+  );
+}
+
+/* Deduction: an investor's cash-out pays some of his loans (tick + amount) or an amount with remarks
+   · saved as pending · applied (loan payments posted) when he is cashed out with Cashout */
+let dedSeq = 0;
+function DeductionModal({ investmentId, asOf, period, notify, onClose, onChanged }) {
+  const [investors, setInvestors] = useState(null);
+  const [invId, setInvId] = useState(investmentId ? String(investmentId) : "");   // the row's investor
+  const [loans, setLoans] = useState([]);
+  const [pending, setPending] = useState([]);
+  const [pickLoan, setPickLoan] = useState({});            // (old: whole-loan amount) not used any more
+  const [pickDue, setPickDue] = useState({});              // due id → true · the dues paid from this cash-out
+  const [others, setOthers] = useState([]);                 // [{ key, amount, remarks }]
+  const [editId, setEditId] = useState(null);              // saved LOAN deduction being changed (its dues ticked again)
+  const [editMan, setEditMan] = useState(null);            // saved MANUAL deduction being changed { id, amount, remarks }
+  const [busy, setBusy] = useState(false);
+  const [loadErr, setLoadErr] = useState("");               // why the loans couldn't be read (shown, never hidden)
+  useEffect(() => {
+    api.get(`/lending/cashout-sheet?all=1&as_of=${asOf}&period=${period}&sort=name&dir=asc`).then((r) => setInvestors(r.rows)).catch(() => setInvestors([]));
+  }, [asOf, period]);
+  const loadFor = useCallback((id) => {
+    setLoans(null); setPending([]); setPickLoan({}); setPickDue({}); setOthers([]); setLoadErr(""); setEditId(null); setEditMan(null);
+    if (!id) return;
+    api.get(`/lending/deductions/loans/${id}`).then(setLoans).catch((e) => { setLoans([]); setLoadErr(e.message || "Couldn't read his loans."); });
+    api.get(`/lending/deductions?investment_id=${id}`).then((r) => setPending(r.rows || [])).catch((e) => { setPending([]); setLoadErr(e.message || "Couldn't read the saved deductions."); });
+  }, []);
+  useEffect(() => { loadFor(invId); }, [invId, loadFor]);
+
+  const inv = (investors || []).find((x) => String(x.id) === String(invId));
+  // (the deduction being edited doesn't count: its dues are ticked again)
+  const pendingOn = (loanId) => pending.filter((p) => String(p.loan_id) === String(loanId) && p.id !== editId).reduce((t, p) => t + Number(p.amount), 0);
+  // dues already covered by a saved deduction: the oldest unpaid ones, as far as that amount goes (payments fill dues oldest first)
+  const coveredOf = (l) => {
+    let left = pendingOn(l.id);
+    const out = {};
+    for (const d of l.dues || []) { if (left <= 0.004) break; out[d.id] = true; left -= Number(d.amount); }
+    return out;
+  };
+  // tick a due → the unpaid dues before it are ticked too · untick → the ones after it go off (dues are paid in order)
+  const tickDue = (l, d, on) => {
+    const covered = coveredOf(l);
+    const free = (l.dues || []).filter((x) => !covered[x.id]);
+    const i = free.findIndex((x) => x.id === d.id);
+    setPickDue((p) => {
+      const n = { ...p };
+      free.forEach((x, j) => { if (on ? j <= i : j >= i) n[x.id] = on; });
+      return n;
+    });
+  };
+  const dueTotal = (l) => (l.dues || []).filter((d) => pickDue[d.id]).reduce((t, d) => t + Number(d.amount), 0);
+  const items = [
+    // each loan: the ticked dues → one deduction (their total) · when applied they become Paid
+    ...(loans || []).filter((l) => dueTotal(l) > 0).map((l) => ({
+      loan_id: l.id, amount: Math.round(dueTotal(l) * 100) / 100,
+      remarks: `Loan ${l.reference_no} · Due #${(l.dues || []).filter((d) => pickDue[d.id]).map((d) => d.due_no).join(", #")}`,
+    })),
+    ...others.filter((o) => Number(o.amount) > 0).map((o) => ({ loan_id: null, amount: Number(o.amount), remarks: o.remarks.trim() })),
+  ];
+  const already = pending.filter((p) => p.id !== editId).reduce((t, p) => t + Number(p.amount), 0);
+  const adding = items.reduce((t, i) => t + i.amount, 0);
+  const gross = Number(inv?.capital_interest || 0);
+  const missingRemarks = others.some((o) => Number(o.amount) > 0 && !o.remarks.trim());
+
+  const editing = pending.find((p) => p.id === editId);
+  const save = async () => {
+    setBusy(true);
+    try {
+      // the loan being edited → PUT on its saved deduction · everything else → new deductions
+      const mine = editing ? items.find((i) => String(i.loan_id) === String(editing.loan_id)) : null;
+      if (editing) {
+        if (mine) await api.put(`/lending/deductions/${editing.id}`, { amount: mine.amount, remarks: mine.remarks });
+        else await api.del(`/lending/deductions/${editing.id}`);                     // every due unticked → removed
+      }
+      const rest = items.filter((i) => i !== mine);
+      if (rest.length) await api.post("/lending/deductions", { investment_id: Number(invId), items: rest });
+      notify("Deductions saved.");
+      onChanged(); loadFor(invId);
+    } catch (e) { fail(notify)(e); }
+    finally { setBusy(false); }
+  };
+  // Edit a saved loan deduction: tick its dues again (they are in its remarks: "… · Due #3, #4")
+  const editLoanDed = (p) => {
+    const nos = [...String(p.remarks || "").matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
+    const l = (loans || []).find((x) => String(x.id) === String(p.loan_id));
+    setEditId(p.id);
+    setPickDue((cur) => ({ ...cur, ...Object.fromEntries((l?.dues || []).filter((d) => nos.includes(Number(d.due_no))).map((d) => [d.id, true])) }));
+  };
+  const saveMan = () => {
+    setBusy(true);
+    api.put(`/lending/deductions/${editMan.id}`, { amount: Number(editMan.amount), remarks: editMan.remarks })
+      .then((r) => { notify(r.message); setEditMan(null); onChanged(); loadFor(invId); })
+      .catch(fail(notify)).finally(() => setBusy(false));
+  };
+  const remove = (p) => api.del(`/lending/deductions/${p.id}`).then((r) => { notify(r.message); onChanged(); loadFor(invId); }).catch(fail(notify));
+
+  const opts = (investors || []).map((x) => ({ value: String(x.id), label: `${x.name} · ${x.reference_no}`, hint: n2(x.capital_interest) }));
+  return (
+    <Modal title={inv ? `Deduction · ${inv.name} · ${inv.reference_no}` : "Cash-out deduction"} onClose={onClose} size="lg"
+      footer={<>
+        <span className="ln-cb-sum">{inv && <>capital + interest <b>{n2(gross)}</b> − deductions <b>{n2(already + adding)}</b> = net <b>{n2(gross - already - adding)}</b></>}</span>
+        <button className="btn" onClick={onClose}>Close</button>
+        <button className="btn btn-primary" disabled={busy || !invId || (!items.length && !editing) || missingRemarks} onClick={save}>{busy ? "Saving…" : `Save deduction${adding ? ` ${n2(adding)}` : ""}`}</button>
+      </>}>
+      <div className="ln-ded-modal">
+        {/* opened from the investor's row: no picker needed */}
+        {!investmentId && (
+          <Field label="Investor" wide>
+            <SearchSelect value={invId} onChange={(v) => setInvId(v ? String(v) : "")} options={opts} searchPlaceholder="Search investor…" aria-label="Investor" />
+          </Field>
+        )}
+
+        {invId && (
+          <>
+            {/* both ways together: via his loans (tick the dues) + manual amounts with remarks */}
+            <h6>Via loans · tick the dues paid from this cash-out{editing ? ` · editing ${editing.reference_no}` : ""}</h6>
+            {loadErr && <div className="alert-error" role="alert">{loadErr}</div>}
+            {loans === null ? <p className="hr-muted">Loading his loans…</p> : loans.length === 0 ? (!loadErr && <p className="hr-muted">No loan with a balance.</p>) : (
+              loans.map((l) => {
+                const covered = coveredOf(l);
+                return (
+                  <div key={l.id} className="ln-ded-loan">
+                    <div className="ln-ded-loan-head">
+                      <b>{l.reference_no}</b>
+                      <span className="hr-muted">balance {n2(l.balance)}</span>
+                      <span className="ln-ded-loan-tot">{dueTotal(l) > 0 ? <>deduct <b>{n2(dueTotal(l))}</b></> : null}</span>
+                    </div>
+                    <table className="ln-ded-table">
+                      <thead><tr><th /><th>Due #</th><th>Due date</th><th className="n">Amount</th><th /></tr></thead>
+                      <tbody>
+                        {(l.dues || []).map((d) => (
+                          <tr key={d.id} className={pickDue[d.id] ? "is-on" : ""}>
+                            <td><input type="checkbox" checked={!!pickDue[d.id] || !!covered[d.id]} disabled={!!covered[d.id]}
+                              onChange={(e) => tickDue(l, d, e.target.checked)} aria-label={`Due #${d.due_no}`} /></td>
+                            <td>#{d.due_no}</td>
+                            <td>{fmtDate(d.due_date)}</td>
+                            <td className="n">{n2(d.amount)}</td>
+                            <td className="hr-muted">{covered[d.id] ? "already deducted" : ""}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })
+            )}
+            <div className="ln-ded-head">
+              <h6>Manual amount · with remarks</h6>
+              <button type="button" className="btn btn-sm" onClick={() => setOthers((o) => [...o, { key: ++dedSeq, amount: "", remarks: "" }])}>+ Add amount</button>
+            </div>
+            {others.map((o) => (
+              <div key={o.key} className="ln-ded-other">
+                <input type="number" min="0.01" step="0.01" className="input ta-right" placeholder="0.00" value={o.amount}
+                  onChange={(e) => setOthers((list) => list.map((x) => (x.key === o.key ? { ...x, amount: e.target.value } : x)))} />
+                <input className="input" maxLength={255} placeholder="Remarks (required)" value={o.remarks}
+                  onChange={(e) => setOthers((list) => list.map((x) => (x.key === o.key ? { ...x, remarks: e.target.value } : x)))} />
+                <button type="button" className="btn btn-sm" onClick={() => setOthers((list) => list.filter((x) => x.key !== o.key))}>Remove</button>
+              </div>
+            ))}
+
+            {pending.length > 0 && (
+              <>
+                <h6>Saved deductions · applied when he is cashed out</h6>
+                <table className="ln-ded-table">
+                  <thead><tr><th>For</th><th>Remarks</th><th className="n">Amount</th><th /></tr></thead>
+                  <tbody>
+                    {pending.map((p) => (editMan?.id === p.id ? (
+                      <tr key={p.id} className="is-on">
+                        <td>Manual</td>
+                        <td><input className="input" maxLength={255} value={editMan.remarks} onChange={(e) => setEditMan({ ...editMan, remarks: e.target.value })} /></td>
+                        <td className="n"><input type="number" min="0.01" step="0.01" className="input ta-right" value={editMan.amount} onChange={(e) => setEditMan({ ...editMan, amount: e.target.value })} /></td>
+                        <td className="n ln-ded-acts">
+                          <button type="button" className="btn btn-sm" onClick={() => setEditMan(null)}>Cancel</button>
+                          <button type="button" className="btn btn-sm btn-primary" disabled={busy || !(Number(editMan.amount) > 0) || !editMan.remarks.trim()} onClick={saveMan}>Save</button>
+                        </td>
+                      </tr>
+                    ) : (
+                      <tr key={p.id} className={p.id === editId ? "is-on" : ""}>
+                        <td>{p.reference_no ? <b>Loan {p.reference_no}</b> : "Manual"}</td>
+                        <td>{p.remarks || "—"}</td>
+                        <td className="n">{n2(p.amount)}</td>
+                        <td className="n ln-ded-acts">
+                          {p.loan_id
+                            ? (p.id === editId
+                              ? <button type="button" className="btn btn-sm" onClick={() => { setEditId(null); setPickDue({}); }}>Cancel edit</button>
+                              : <button type="button" className="btn btn-sm" onClick={() => editLoanDed(p)}>Edit</button>)
+                            : <button type="button" className="btn btn-sm" onClick={() => setEditMan({ id: p.id, amount: String(p.amount), remarks: p.remarks || "" })}>Edit</button>}
+                          <button type="button" className="btn btn-sm" onClick={() => remove(p)}>Remove</button>
+                        </td>
+                      </tr>
+                    )))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </>
+        )}
+      </div>
     </Modal>
   );
 }

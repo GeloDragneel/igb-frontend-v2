@@ -1,0 +1,103 @@
+/* Lending → Cash-out → Deduction */
+.ln-ded {
+    color: #b91c1c;
+    font-weight: 600;
+}
+
+.ln-ded-modal {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ln-ded-modal h6 {
+    margin: 8px 0 2px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: #64748b;
+}
+
+.ln-ded-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.ln-ded-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.ln-ded-table th {
+    text-align: left;
+    font-size: 11px;
+    text-transform: uppercase;
+    color: #64748b;
+    padding: 6px 8px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.ln-ded-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+}
+
+.ln-ded-table .n {
+    text-align: right;
+}
+
+.ln-ded-table td .input {
+    width: 120px;
+}
+
+.ln-ded-other {
+    display: grid;
+    grid-template-columns: 140px 1fr auto;
+    gap: 8px;
+    align-items: center;
+}
+
+.ln-ded-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+.ln-ded-loan {
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 8px 10px;
+}
+
+.ln-ded-loan-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 4px;
+}
+
+.ln-ded-loan-tot {
+    margin-left: auto;
+    color: #b91c1c;
+}
+
+.ln-ded-table tr.is-on td {
+    background: #eff6ff;
+}
+
+.ln-ded-acts {
+    white-space: nowrap;
+}
+
+.ln-ded-acts .btn+.btn {
+    margin-left: 6px;
+}
+
+.ln-ded-table td .input:not(.ta-right) {
+    width: 100%;
+}
