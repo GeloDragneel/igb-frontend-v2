@@ -5,7 +5,7 @@ import { useToast } from "../../components/Toast";
 import { Badge, DataTable, EmployeeSelect, Field, PageHead, Tabs, api, fmtDate, fmtTime, mins, todayPH, useForm } from "./HRShared";
 
 const STATUSES = [["pending", "Pending"], ["approved", "Approved"], ["rejected", "Rejected"], ["cancelled", "Cancelled"], ["", "All"]];
-const WORK_TYPES = { BW: "worked on birthday · double pay", FW: "worked on fiesta · double pay" };   // filed + approved → payroll pays double that day
+const WORK_TYPES = { BW: "worked on birthday · double pay", FW: "worked on fiesta · double pay" };   // filed + approved + worked → payroll pays double
 const typeLabel = (t) => WORK_TYPES[String(t.code).toUpperCase()] || (t.is_paid ? "" : "unpaid");
 const who = (e) => (e ? `${e.last_name}, ${e.first_name}` : "—");
 

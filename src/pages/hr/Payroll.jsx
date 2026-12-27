@@ -584,7 +584,7 @@ function FiestaDays({ notify }) {
   return (
     <div className="pr-fiesta">
       <header className="hr-section-head">
-        <div><h5>Fiesta days · {year}</h5><span className="hr-muted">Same as a regular holiday on a work day of the shift: worked = double, not worked = paid · rest day not counted · birthday comes from each employee's Birthdate</span></div>
+        <div><h5>Fiesta days · {year}</h5><span className="hr-muted">Fiesta Work / Birthday Work filed + approved and worked on a work day = double pay · rest day not counted</span></div>
         <div className="hr-actions">
           <div className="pr-year">
             <button type="button" onClick={() => setYear((y) => y - 1)} aria-label="Previous year">‹</button><b>{year}</b>
