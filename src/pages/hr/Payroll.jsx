@@ -262,9 +262,14 @@ function Payslip({ id, run, exclusions, canEdit, notify, onSaved, onClose }) {
       .catch((e) => notify(e.message || "Couldn't save.", "error"))
       .finally(() => setSaving(false));
   };
-  const lines = (kind) => (s?.lines || []).filter((l) => (kind === "earning"
-    ? l.kind === "earning" || (l.kind === "deduction" && LESS_GROSS.includes(l.code))
-    : l.kind === kind && !LESS_GROSS.includes(l.code)));
+  // const lines = (kind) => (s?.lines || []).filter((l) => (kind === "earning"
+  //   ? l.kind === "earning" || (l.kind === "deduction" && LESS_GROSS.includes(l.code))
+  //   : l.kind === kind && !LESS_GROSS.includes(l.code)));
+  // absences and late / undertime are shown under DEDUCTIONS · gross before them, net pay stays the same
+  const lines = (kind) => (s?.lines || []).filter((l) => l.kind === kind);
+  const lessGross = (s?.lines || []).filter((l) => l.kind === "deduction" && LESS_GROSS.includes(l.code)).reduce((t, l) => t + (Number(l.amount) || 0), 0);
+  const grossShown = (Number(s?.gross_pay) || 0) + lessGross;
+  const dedShown = (Number(s?.total_deductions) || 0) + lessGross;
   return (
     <Modal title={s ? `Payslip · ${nameOf(s.employee)}` : "Payslip"} onClose={onClose} size="lg"
       footer={<button className="btn btn-primary" onClick={onClose}>Close</button>}>
@@ -288,15 +293,15 @@ function Payslip({ id, run, exclusions, canEdit, notify, onSaved, onClose }) {
 
           {/* earnings · deductions */}
           <div className="hr-slip">
-            {[["earning", "Earnings", s.gross_pay, "Gross pay"], ["deduction", "Deductions", s.total_deductions, "Total deductions"]].map(([kind, title, total, totalLabel]) => (
+            {[["earning", "Earnings", grossShown, "Gross pay"], ["deduction", "Deductions", dedShown, "Total deductions"]].map(([kind, title, total, totalLabel]) => (
               <section key={kind} className="hr-slip-box">
                 <h6>{title}</h6>
                 {lines(kind).length === 0 && <p className="hr-blank">None</p>}
                 <ul className="hr-slip-lines">
                   {lines(kind).map((l) => (
                     <li key={l.id}>
-                      <span>{l.description}{l.quantity != null && kind === "earning" ? <small className="hr-sub">{qtyText(l)}</small> : null}</span>
-                      <b>{LESS_GROSS.includes(l.code) ? `− ${n2(l.amount)}` : n2(l.amount)}</b>
+                      <span>{l.description}{l.quantity != null && (kind === "earning" || LESS_GROSS.includes(l.code)) ? <small className="hr-sub">{qtyText(l)}</small> : null}</span>
+                      <b>{n2(l.amount)}</b>
                     </li>
                   ))}
                 </ul>
@@ -330,7 +335,7 @@ function Payslip({ id, run, exclusions, canEdit, notify, onSaved, onClose }) {
 
           {/* net pay */}
           <div className="hr-slip-net">
-            <span>{n2(s.gross_pay)} gross − {n2(s.total_deductions)} deductions</span>
+            <span>{n2(grossShown)} gross − {n2(dedShown)} deductions</span>
             <div><small>Net pay</small><b>{n2(s.net_pay)}</b></div>
           </div>
         </div>
