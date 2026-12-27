@@ -135,8 +135,8 @@ function LeaveForm({ onClose, onDone, onFail }) {
   return (
     <Modal title="File leave" onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={save} disabled={!f.leave_type_id || !f.reason}>File</button></>}>
-      <p className="hr-note">Days are counted on the employee's work days only (rest days and holidays are skipped).
-        {" "}Birthday / Fiesta: <b>BW / FW</b> if he works that day (double pay) · <b>BL / FL</b> if he takes the day off (paid leave).</p>
+      <p className="hr-note">Days are counted on the employee's work days only (rest days and holidays are skipped), except BW / FW.
+        {" "}Birthday / Fiesta: <b>BW / FW</b> if he works that day, even on his rest day (double pay) · <b>BL / FL</b> if he takes the day off (paid leave).</p>
       <div className="hr-form">
         <div className="hr-field is-wide"><span className="field-label">Employee (empty = me)</span><EmployeeSelect value={f.employee_id} onChange={(v) => set("employee_id", v)} /></div>
         <Field label="Leave type" wide>
