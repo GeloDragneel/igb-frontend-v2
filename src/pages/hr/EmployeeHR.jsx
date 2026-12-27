@@ -6,6 +6,7 @@ import { useToast } from "../../components/Toast";
 import { useAuth } from "../../context/AuthContext";
 import { PROFILE_SECTIONS, SectionGrid, toBody, toForm, useEmployeeLookups } from "./Employeeform";
 import { Badge, DataTable, Field, PageHead, Pager, api, fmtDate, n2, todayPH, useForm, usePaged } from "./HRShared";
+import "./EmployeeAllowance.css";
 
 export default function EmployeeHR({ branchMode = false }) {
   const notify = useToast();
@@ -398,7 +399,8 @@ function EmployeePopup({ emp, notify, onClose, onChanged, onAdded, branchMode = 
                     <div className="hr-tiles">
                       <Tile big label="Current monthly rate" value={n2(cur.monthly_rate)} sub={`since ${fmtDate(cur.effective_from)}`} />
                       <Tile label="Daily rate" value={n2(cur.daily_rate)} />
-                      <Tile label="Hourly rate (8 h)" value={n2(num(cur.daily_rate) / 8)} />
+                      {/* <Tile label="Hourly rate (8 h)" value={n2(num(cur.daily_rate) / 8)} /> */}
+                      <Tile label={`Hourly rate (${num(cur.hours_per_day) || 8} h)`} value={n2(num(cur.daily_rate) / (num(cur.hours_per_day) || 8))} />
                       <Tile label="Allowance / month" value={n2(cur.allowance)} />
                     </div>
                   ) : <Blank>No default salary yet. Add a rate and tick "Default".</Blank>}
@@ -410,7 +412,15 @@ function EmployeePopup({ emp, notify, onClose, onChanged, onAdded, branchMode = 
                       { key: "salary_type", label: "Paid", render: (r) => (r.salary_type === "monthly" ? "Monthly" : "Daily") },
                       { key: "monthly_rate", label: "Monthly", cls: "n", money: true },
                       { key: "daily_rate", label: "Daily", cls: "n", money: true },
-                      { key: "allowance", label: "Allowance", cls: "n", money: true },
+                      { key: "hours_per_day", label: "Hours", cls: "n", render: (r) => num(r.hours_per_day) || 8 },
+                      { key: "hourly", label: "Hourly", cls: "n", render: (r) => n2(num(r.daily_rate) / (num(r.hours_per_day) || 8)) },
+                      // { key: "allowance", label: "Allowance", cls: "n", money: true },
+                      {
+                        key: "allowance", label: "Allowances", cls: "wrap", render: (r) => (r.allowances?.length
+                          ? r.allowances.map((a) => <span key={a.id} className="hr-sub">{a.name} {n2(a.amount)} · {a.cutoff_id ? `cut-off ${a.cutoff_code || a.cutoff_id}` : "every cut-off"}</span>)
+                          : n2(r.allowance))
+                      },
+                      { key: "exempt", label: "Company pays", render: (r) => EXEMPTS.filter(([k]) => r[k]).map(([, l]) => l).join(", ") || "—" },
                       { key: "description", label: "Description", cls: "wrap", render: (r) => <>{r.description || "—"}<span className="hr-sub">{r.reason}</span></> },
                       // {
                       //   key: "act", label: "", cls: "n", render: (r) => (r.is_default ? <Badge status="default" />
@@ -663,7 +673,13 @@ function ShiftForm({ empId, current, shifts, done, fail, back }) {
   );
 }
 
-const DAYS_PER_MONTH = 20;   // monthly rate = daily rate × 20 days (same as the backend)
+const DAYS_PER_MONTH = 20;
+
+/* company pays the employee share of these (not deducted from the employee) */
+const EXEMPTS = [["exempt_sss", "SSS"], ["exempt_philhealth", "PhilHealth"], ["exempt_pagibig", "Pag-IBIG"]];
+const ALLOWANCE_TYPES = ["Meal", "Fuel", "Transportation", "Rice", "Communication", "Clothing", "Laundry"];
+let cutoffList = [];          // payroll cut-offs (A, B …) · loaded once by SalaryForm
+let alwSeq = 0;   // monthly rate = daily rate × 20 days (same as the backend)
 
 function SalaryForm({ empId, row = null, done, fail, back, inline = false, initial = null, onDraft }) {
   // row = a saved rate being edited
@@ -673,10 +689,32 @@ function SalaryForm({ empId, row = null, done, fail, back, inline = false, initi
     work_days_per_year: Number(row.work_days_per_year) || 313,
     description: row.description || "", reason: row.reason || "",
     effective_from: String(row.effective_from || todayPH()).slice(0, 10), is_default: !!row.is_default,
+    ...Object.fromEntries(EXEMPTS.map(([k]) => [k, !!row[k]])),
+    hours_per_day: Number(row.hours_per_day) || 8,
   } : {};
+  // allowances of the rate · an old rate with only "Allowance / month" becomes one line (once a month, first cut-off)
+  const [alw, setAlw] = useState(() => {
+    const src = row?.allowances?.length ? row.allowances : initial?.allowances?.length ? initial.allowances : null;
+    if (src) return src.map((a) => ({ key: ++alwSeq, name: a.name, amount: String(a.amount), cutoff_id: a.cutoff_id ? String(a.cutoff_id) : "" }));
+    if (row && Number(row.allowance) > 0) return [{ key: ++alwSeq, name: "Allowance", amount: String(row.allowance), cutoff_id: "first" }];
+    return [];
+  });
+  const [cutoffs, setCutoffs] = useState(cutoffList);
+  useEffect(() => {
+    api.get("/hr/payroll-cutoffs").then((r) => {
+      cutoffList = r.filter((c) => c.is_active);
+      setCutoffs(cutoffList);
+      setAlw((list) => list.map((a) => (a.cutoff_id === "first" ? { ...a, cutoff_id: cutoffList[0] ? String(cutoffList[0].id) : "" } : a)));
+    }).catch(() => { });
+  }, []);
+  const setLine = (key, k, v) => setAlw((list) => list.map((a) => (a.key === key ? { ...a, [k]: v } : a)));
+  const alwBody = alw.filter((a) => a.name.trim() && Number(a.amount) > 0)
+    .map((a) => ({ name: a.name.trim(), amount: Number(a.amount), cutoff_id: a.cutoff_id && a.cutoff_id !== "first" ? Number(a.cutoff_id) : null }));
+  const perMonth = alwBody.reduce((t, a) => t + (a.cutoff_id ? a.amount : a.amount * Math.max(1, cutoffs.length)), 0);
   const [f, set] = useForm({
     salary_type: "monthly", monthly_rate: "", daily_rate: "", allowance: 0, work_days_per_year: 313,
-    description: "", reason: "", effective_from: todayPH(), is_default: true, ...(initial || {}), ...fromRow,
+    description: "", reason: "", effective_from: todayPH(), is_default: true,
+    exempt_sss: false, exempt_philhealth: false, exempt_pagibig: false, hours_per_day: 8, ...(initial || {}), ...fromRow,
   });
   // new employee: hand the rate to the popup on every change (null = no salary yet)
   useEffect(() => {
@@ -684,9 +722,9 @@ function SalaryForm({ empId, row = null, done, fail, back, inline = false, initi
     const rate = Number(f[f.salary_type === "monthly" ? "monthly_rate" : "daily_rate"]);
     onDraft(rate > 0 ? {
       ...f, monthly_rate: f.salary_type === "monthly" ? f.monthly_rate : null, daily_rate: f.salary_type === "daily" ? f.daily_rate : null,
-      allowance: Number(f.allowance) || 0, is_default: true,
+      allowance: perMonth, allowances: alwBody, is_default: true,
     } : null);
-  }, [f]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [f, alw]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false);
   const days = Number(f.work_days_per_year) || 313;
   // const daily = f.salary_type === "monthly" ? (Number(f.monthly_rate) * 12) / days : Number(f.daily_rate);
@@ -694,10 +732,12 @@ function SalaryForm({ empId, row = null, done, fail, back, inline = false, initi
   // monthly = daily × 20 days · daily = monthly ÷ 20
   const daily = f.salary_type === "monthly" ? Number(f.monthly_rate) / DAYS_PER_MONTH : Number(f.daily_rate);
   const monthly = f.salary_type === "daily" ? Number(f.daily_rate) * DAYS_PER_MONTH : Number(f.monthly_rate);
+  const hours = Number(f.hours_per_day) || 8;   // hourly rate = daily ÷ hours per day
   const save = () => {
     setBusy(true);
     const body = {
       ...f, monthly_rate: f.salary_type === "monthly" ? f.monthly_rate : null, daily_rate: f.salary_type === "daily" ? f.daily_rate : null,
+      allowance: perMonth, allowances: alwBody,
     };
     (row ? api.put(`/hr/salaries/${row.id}`, body) : api.post(`/hr/employees/${empId}/salaries`, body))
       .then((r) => done(r.message)).catch(fail).finally(() => setBusy(false));
@@ -710,7 +750,9 @@ function SalaryForm({ empId, row = null, done, fail, back, inline = false, initi
         <div className="hr-calc">
           <span><small>Monthly</small><b>{n2(monthly)}</b></span>
           <span><small>Daily</small><b>{n2(daily)}</b></span>
-          <span><small>Hourly (8 h)</small><b>{n2(daily / 8)}</b></span>
+          {/* <span><small>Hourly (8 h)</small><b>{n2(daily / 8)}</b></span> */}
+          <span><small>Hourly ({hours} h)</small><b>{n2(daily / hours)}</b></span>
+          <span><small>Allowances / month</small><b>{n2(perMonth)}</b></span>
         </div>
       )}>
       <Field label="Paid">
@@ -722,10 +764,52 @@ function SalaryForm({ empId, row = null, done, fail, back, inline = false, initi
       <Field label="Work days per year">
         <Segmented label="Work days per year" value={String(days)} onChange={(v) => set("work_days_per_year", Number(v))} options={[["313", "6-day week (313)"], ["261", "5-day week (261)"]]} />
       </Field>
-      <Field label="Allowance per month"><input type="number" min="0" step="0.01" className="input" value={f.allowance} onChange={set("allowance")} /></Field>
+      {/* <Field label="Allowance per month"><input type="number" min="0" step="0.01" className="input" value={f.allowance} onChange={set("allowance")} /></Field> */}
+      <Field label="Hours per day" hint="Hourly rate = daily rate ÷ hours">
+        <input type="number" min="1" max="24" step="0.5" className="input" value={f.hours_per_day} onChange={set("hours_per_day")} />
+      </Field>
       <Field label="Effective from"><input type="date" className="input" value={f.effective_from} onChange={set("effective_from")} /></Field>
       <Field label="Description"><input className="input" value={f.description} onChange={set("description")} placeholder="e.g. Main rate" /></Field>
       <Field label="Reason" wide><input className="input" value={f.reason} onChange={set("reason")} placeholder="e.g. Wage Order NCR-26, promotion" /></Field>
+      {/* allowances: added to the pay as earnings, in the cut-off picked */}
+      <div className="hr-alw is-wide">
+        <div className="hr-alw-head">
+          <span className="field-label">Allowances</span>
+          <button type="button" className="btn btn-sm" onClick={() => setAlw((list) => [...list, { key: ++alwSeq, name: "", amount: "", cutoff_id: "" }])}>+ Add allowance</button>
+        </div>
+        {alw.length === 0 ? <p className="hr-hint">No allowance. Add meal, fuel, transportation … with the amount and the cut-off it is paid in.</p> : (
+          <table className="hr-alw-table">
+            <thead><tr><th>Allowance</th><th className="n">Amount per payroll</th><th>Paid in</th><th /></tr></thead>
+            <tbody>
+              {alw.map((a) => (
+                <tr key={a.key}>
+                  <td><input className="input" list="hr-alw-types" value={a.name} maxLength={50} placeholder="e.g. Meal" onChange={(e) => setLine(a.key, "name", e.target.value)} /></td>
+                  <td><input type="number" min="0" step="0.01" className="input ta-right" value={a.amount} placeholder="0.00" onChange={(e) => setLine(a.key, "amount", e.target.value)} /></td>
+                  <td>
+                    <select className="input" value={a.cutoff_id === "first" ? "" : a.cutoff_id} onChange={(e) => setLine(a.key, "cutoff_id", e.target.value)}>
+                      <option value="">Every cut-off</option>
+                      {cutoffs.map((c) => <option key={c.id} value={c.id}>Cut-off {c.code} · {c.name}</option>)}
+                    </select>
+                  </td>
+                  <td className="n"><button type="button" className="btn btn-sm" onClick={() => setAlw((list) => list.filter((x) => x.key !== a.key))} aria-label="Remove allowance">Remove</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <datalist id="hr-alw-types">{ALLOWANCE_TYPES.map((t) => <option key={t} value={t} />)}</datalist>
+      </div>
+
+      {/* company pays the employee share: not deducted from the pay */}
+      <div className="hr-alw is-wide">
+        <span className="field-label">Exempt · company pays the employee share</span>
+        <div className="hr-alw-exempt">
+          {EXEMPTS.map(([k, l]) => (
+            <label key={k} className="hr-check"><input type="checkbox" checked={!!f[k]} onChange={set(k)} /> {l}</label>
+          ))}
+        </div>
+      </div>
+
       {!inline && <label className="hr-check is-wide"><input type="checkbox" checked={f.is_default} onChange={set("is_default")} /> Make it the default rate (payroll uses it)</label>}
     </FormCard>
   );

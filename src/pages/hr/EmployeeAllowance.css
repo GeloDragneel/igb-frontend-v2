@@ -1,0 +1,62 @@
+/* Employee → Salary rate: allowances + company-paid contributions */
+.hr-alw {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.hr-alw-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.hr-alw-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.hr-alw-table th {
+    text-align: left;
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    color: var(--muted, #64748b);
+    padding: 4px 6px;
+}
+
+.hr-alw-table th.n,
+.hr-alw-table td.n {
+    text-align: right;
+}
+
+.hr-alw-table td {
+    padding: 4px 6px;
+    vertical-align: middle;
+}
+
+.hr-alw-table td .input {
+    width: 100%;
+    min-width: 0;
+}
+
+.hr-alw-table td:nth-child(1) {
+    width: 34%;
+}
+
+.hr-alw-table td:nth-child(2) {
+    width: 22%;
+}
+
+.hr-alw-table td:nth-child(3) {
+    width: 32%;
+}
+
+.hr-alw-exempt {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+}

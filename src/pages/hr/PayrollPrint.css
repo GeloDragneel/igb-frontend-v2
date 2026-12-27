@@ -1,0 +1,21 @@
+/* Payroll → tick employees → Print DTR · Print payslip · Email payslip */
+.pr-print {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    margin-right: 8px;
+    flex-wrap: wrap;
+}
+
+.pr-print .hr-muted {
+    font-size: 12px;
+    margin-right: 4px;
+}
+
+.pr-pdf {
+    width: 100%;
+    height: calc(100vh - 220px);
+    min-height: 420px;
+    border: 0;
+}

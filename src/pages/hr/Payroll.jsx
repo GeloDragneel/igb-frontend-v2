@@ -5,7 +5,10 @@ import { useToast } from "../../components/Toast";
 import { exportCsv } from "../../utils/exportRows";
 import { Badge, DataTable, Field, PageHead, Stat, api, fmtDate, n2, todayPH, useForm } from "./HRShared";
 import "./Payroll.css";
+import "./PayrollPrint.css";
 import SupervisorOverride from "./SupervisorOverride";
+import ConfirmDialog from "../../components/ConfirmDialog";
+import { apiBlob } from "../../context/AuthContext";
 
 const nameOf = (e) => (e ? `${e.last_name}, ${e.first_name}` : "—");
 
@@ -103,6 +106,12 @@ function RunDetail({ id, notify, onChanged, picker }) {
   const [slip, setSlip] = useState(null);
   const [q, setQ] = useState("");
   const [override, setOverride] = useState(null); // supervisor action waiting for username + password
+  // ticked employees → Print DTR · Print payslip · Email payslip
+  const [picked, setPicked] = useState(() => new Set());
+  const [pdf, setPdf] = useState(null);          // { url, name }
+  const [printing, setPrinting] = useState("");
+  const [askEmail, setAskEmail] = useState(null);   // "payslip" | "dtr"
+  useEffect(() => { setPicked(new Set()); }, [id]);
 
   const load = useCallback(() => { setData(null); api.get(`/hr/payroll/${id}`).then(setData).catch(() => setData({ run: null, items: [] })); }, [id]);
   useEffect(() => { load(); }, [load]);
@@ -131,6 +140,29 @@ function RunDetail({ id, notify, onChanged, picker }) {
     return (data?.items || []).filter((i) => !term || nameOf(i.employee).toLowerCase().includes(term));
   }, [data, q]);
   const sum = (k) => items.reduce((s, i) => s + (Number(i[k]) || 0), 0);
+  const allOn = items.length > 0 && items.every((i) => picked.has(i.id));
+  const togglePick = (itemId, on) => setPicked((p) => { const n = new Set(p); on ? n.add(itemId) : n.delete(itemId); return n; });
+  const toggleAll = (on) => setPicked((p) => { const n = new Set(p); items.forEach((i) => (on ? n.add(i.id) : n.delete(i.id))); return n; });
+  const pickedIds = [...picked];
+  const printPdf = async (kind) => {
+    setPrinting(kind);
+    try {
+      const blob = await apiBlob(`/print/${kind}?run=${id}&items=${pickedIds.join(",")}`);
+      setPdf({ url: URL.createObjectURL(new Blob([blob], { type: "application/pdf" })), name: `${kind.toUpperCase()}-${data?.run?.code || id}.pdf` });
+    } catch (e) { notify(e.message || "Couldn't make the PDF.", "error"); }
+    finally { setPrinting(""); }
+  };
+  const closePdf = () => { if (pdf) URL.revokeObjectURL(pdf.url); setPdf(null); };
+  const savePdf = () => { const a = document.createElement("a"); a.href = pdf.url; a.download = pdf.name; a.click(); };
+  const emailSlips = () => {
+    const kind = askEmail;
+    setAskEmail(null);
+    setPrinting(`email-${kind}`);
+    api.post("/print/payslip/email", { run: id, items: pickedIds, kind })
+      .then((r) => notify(r.message, r.failed?.length || r.skipped?.length ? "error" : undefined))
+      .catch((e) => notify(e.message || "Couldn't send the payslips.", "error"))
+      .finally(() => setPrinting(""));
+  };
 
   const csv = () => exportCsv(`Payroll-${run.code}`, [
     { label: "Employee", value: (i) => nameOf(i.employee) }, { label: "Type", value: (i) => i.salary_type },
@@ -194,12 +226,23 @@ function RunDetail({ id, notify, onChanged, picker }) {
       <section className="card hr-section pr-list-card">
         <header className="pr-list-head">
           <h5>Employees <em>{items.length}</em></h5>
+          <div className="pr-print">
+            <span className="hr-muted">{picked.size} ticked</span>
+            <button type="button" className="btn btn-sm" disabled={!picked.size || !!printing} onClick={() => printPdf("dtr")}>{printing === "dtr" ? "Making…" : "Print DTR"}</button>
+            <button type="button" className="btn btn-sm" disabled={!picked.size || !!printing} onClick={() => printPdf("payslip")}>{printing === "payslip" ? "Making…" : "Print payslip"}</button>
+            <button type="button" className="btn btn-sm btn-primary" disabled={!picked.size || !!printing} onClick={() => setAskEmail("dtr")}>{printing === "email-dtr" ? "Sending…" : "Email DTR"}</button>
+            <button type="button" className="btn btn-sm btn-primary" disabled={!picked.size || !!printing} onClick={() => setAskEmail("payslip")}>{printing === "email-payslip" ? "Sending…" : "Email payslip"}</button>
+          </div>
           <input className="input" type="search" placeholder="Search employee…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search employee" />
         </header>
         <div ref={listRef} className="pr-list">
           <DataTable rows={items} onRow={(i) => setSlip(i.id)} empty={run.status === "draft" ? "Click Compute to build this payroll." : "No employee."}
             totals={["basic_pay", "ot_pay", "night_diff_pay", "holiday_pay", "gross_pay", "sss_ee", "philhealth_ee", "pagibig_ee", "withholding_tax", "loan_deduction", "net_pay"]}
             cols={[
+              {
+                key: "pick", label: <input type="checkbox" checked={allOn} onChange={(e) => toggleAll(e.target.checked)} aria-label="Tick every employee" />, cls: "c",
+                render: (i) => <input type="checkbox" checked={picked.has(i.id)} onClick={(e) => e.stopPropagation()} onChange={(e) => togglePick(i.id, e.target.checked)} aria-label={`Tick ${nameOf(i.employee)}`} />
+              },
               { key: "employee", label: "Employee", render: (i) => <><b>{nameOf(i.employee)}</b><span className="hr-sub">{i.salary_type} · {n2(i.salary_type === "monthly" ? i.monthly_rate : i.daily_rate)}{skips(i.employee_id) ? ` · no ${skips(i.employee_id)}` : ""}</span></> },
               { key: "days_worked", label: "Days", cls: "n", render: (i) => <>{Number(i.days_worked)}{Number(i.days_absent) > 0 && <span className="hr-sub">{Number(i.days_absent)} absent</span>}</> },
               { key: "basic_pay", label: "Basic", cls: "n", money: true },
@@ -220,6 +263,17 @@ function RunDetail({ id, notify, onChanged, picker }) {
       {slip && (
         <Payslip id={slip} run={run} exclusions={data.exclusions || {}} canEdit={canEdit && ["draft", "computed"].includes(run.status)} notify={notify}
           onSaved={() => { setSlip(null); load(); onChanged(); }} onClose={() => setSlip(null)} />
+      )}
+      {pdf && (
+        <Modal title={pdf.name} onClose={closePdf} size="xxlg"
+          footer={<><button className="btn" onClick={closePdf}>Close</button><button className="btn btn-primary" onClick={savePdf}>Download PDF</button></>}>
+          <iframe src={pdf.url} title={pdf.name} className="pr-pdf" />
+        </Modal>
+      )}
+      {askEmail && (
+        <ConfirmDialog title={`Email the ${askEmail === "dtr" ? "DTR" : "payslip"} to ${picked.size} employee(s)?`}
+          message={`Each ticked employee gets his own ${askEmail === "dtr" ? "DTR" : "payslip"} PDF at the email on his profile (Contact tab). Employees without an email are skipped.`}
+          confirmLabel="Send" onCancel={() => setAskEmail(null)} onConfirm={emailSlips} />
       )}
       {override && (
         <SupervisorOverride title={`${SUPERVISOR_ACTIONS[override][0]} · ${run.code}`} message={SUPERVISOR_ACTIONS[override][1]} confirmLabel={SUPERVISOR_ACTIONS[override][0]}
@@ -309,6 +363,17 @@ function Payslip({ id, run, exclusions, canEdit, notify, onSaved, onClose }) {
               </section>
             ))}
           </div>
+
+          {/* paid by the company: employer share + employee share the company covers (not taken from the pay) */}
+          {lines("employer").length > 0 && (
+            <section className="hr-slip-box">
+              <h6>Paid by the company · not deducted from the pay</h6>
+              <ul className="hr-slip-lines">
+                {lines("employer").map((l) => <li key={l.id}><span>{l.description}</span><b>{n2(l.amount)}</b></li>)}
+              </ul>
+              <div className="hr-slip-total"><span>Total paid by the company</span><b>{n2(lines("employer").reduce((t, l) => t + (Number(l.amount) || 0), 0))}</b></div>
+            </section>
+          )}
 
           {/* deduct switches (before approval) */}
           {canEdit && skip && (benefits.length > 0 || loans.length > 0) && (
