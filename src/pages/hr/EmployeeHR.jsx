@@ -663,6 +663,8 @@ function ShiftForm({ empId, current, shifts, done, fail, back }) {
   );
 }
 
+const DAYS_PER_MONTH = 20;   // monthly rate = daily rate × 20 days (same as the backend)
+
 function SalaryForm({ empId, row = null, done, fail, back, inline = false, initial = null, onDraft }) {
   // row = a saved rate being edited
   const fromRow = row ? {
@@ -687,8 +689,11 @@ function SalaryForm({ empId, row = null, done, fail, back, inline = false, initi
   }, [f]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false);
   const days = Number(f.work_days_per_year) || 313;
-  const daily = f.salary_type === "monthly" ? (Number(f.monthly_rate) * 12) / days : Number(f.daily_rate);
-  const monthly = f.salary_type === "daily" ? (Number(f.daily_rate) * days) / 12 : Number(f.monthly_rate);
+  // const daily = f.salary_type === "monthly" ? (Number(f.monthly_rate) * 12) / days : Number(f.daily_rate);
+  // const monthly = f.salary_type === "daily" ? (Number(f.daily_rate) * days) / 12 : Number(f.monthly_rate);
+  // monthly = daily × 20 days · daily = monthly ÷ 20
+  const daily = f.salary_type === "monthly" ? Number(f.monthly_rate) / DAYS_PER_MONTH : Number(f.daily_rate);
+  const monthly = f.salary_type === "daily" ? Number(f.daily_rate) * DAYS_PER_MONTH : Number(f.monthly_rate);
   const save = () => {
     setBusy(true);
     const body = {
