@@ -293,6 +293,23 @@ const qtyText = (l) => {
   return l.rate != null && Number(l.rate) > 0 && unit !== "min" ? `${q} ${unit} × ${n2(l.rate)}` : `${q} ${unit}`;
 };
 
+/** payslip lines of the same kind together: "Overtime Dec 11", "Overtime Dec 12" … → Overtime (total) · first word(s) before the date */
+const GROUP_OF = [[/^overtime/i, "Overtime"], [/^premium/i, "Premium (rest day / holiday)"], [/^regular holiday/i, "Regular holiday"], [/^special holiday/i, "Special holiday"]];
+function groupLines(list) {
+  const out = [];
+  const at = {};
+  list.forEach((l) => {
+    const g = GROUP_OF.find(([re]) => re.test(String(l.description || "")));
+    const key = g ? g[1] : `#${l.id}`;
+    if (at[key] === undefined) { at[key] = out.length; out.push({ key, label: g ? g[1] : l.description, items: [], total: 0, hours: 0 }); }
+    const x = out[at[key]];
+    x.items.push(l);
+    x.total += Number(l.amount) || 0;
+    if (g && g[1] !== "Regular holiday") x.hours += Number(l.quantity) || 0;
+  });
+  return out;
+}
+
 /* absences and late are taken out of the gross, so the payslip shows them under earnings */
 const LESS_GROSS = ["ABSENT", "LATE_UT"];
 
@@ -321,6 +338,7 @@ function Payslip({ id, run, exclusions, canEdit, notify, onSaved, onClose }) {
   //   : l.kind === kind && !LESS_GROSS.includes(l.code)));
   // absences and late / undertime are shown under DEDUCTIONS · gross before them, net pay stays the same
   const lines = (kind) => (s?.lines || []).filter((l) => l.kind === kind);
+  const [openGroup, setOpenGroup] = useState(null);   // "earning:Overtime" → its breakdown is shown
   const lessGross = (s?.lines || []).filter((l) => l.kind === "deduction" && LESS_GROSS.includes(l.code)).reduce((t, l) => t + (Number(l.amount) || 0), 0);
   const grossShown = (Number(s?.gross_pay) || 0) + lessGross;
   const dedShown = (Number(s?.total_deductions) || 0) + lessGross;
@@ -352,12 +370,34 @@ function Payslip({ id, run, exclusions, canEdit, notify, onSaved, onClose }) {
                 <h6>{title}</h6>
                 {lines(kind).length === 0 && <p className="hr-blank">None</p>}
                 <ul className="hr-slip-lines">
-                  {lines(kind).map((l) => (
+                  {/* {lines(kind).map((l) => (
                     <li key={l.id}>
                       <span>{l.description}{l.quantity != null && (kind === "earning" || LESS_GROSS.includes(l.code)) ? <small className="hr-sub">{qtyText(l)}</small> : null}</span>
                       <b>{n2(l.amount)}</b>
                     </li>
-                  ))}
+                  ))} */}
+                  {/* same kind of line (Overtime, Premium, Regular holiday …) → ONE line with the total · click it for the breakdown */}
+                  {groupLines(lines(kind)).map((g) => (g.items.length === 1 ? (
+                    <li key={g.items[0].id}>
+                      <span>{g.items[0].description}{g.items[0].quantity != null && (kind === "earning" || LESS_GROSS.includes(g.items[0].code)) ? <small className="hr-sub">{qtyText(g.items[0])}</small> : null}</span>
+                      <b>{n2(g.items[0].amount)}</b>
+                    </li>
+                  ) : (
+                    <li key={g.key} className="hr-slip-group">
+                      <button type="button" className="hr-slip-group-btn" onClick={() => setOpenGroup((o) => (o === `${kind}:${g.key}` ? null : `${kind}:${g.key}`))}
+                        aria-expanded={openGroup === `${kind}:${g.key}`}>
+                        <span>{g.label}<small className="hr-sub">{g.items.length} day(s){g.hours ? ` · ${n2(g.hours)} h` : ""} · {openGroup === `${kind}:${g.key}` ? "hide" : "show"} breakdown</small></span>
+                        <b>{n2(g.total)}</b>
+                      </button>
+                      {openGroup === `${kind}:${g.key}` && (
+                        <ul className="hr-slip-break">
+                          {g.items.map((l) => (
+                            <li key={l.id}><span>{l.description}{l.quantity != null ? <small className="hr-sub">{qtyText(l)}</small> : null}</span><b>{n2(l.amount)}</b></li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  )))}
                 </ul>
                 <div className="hr-slip-total"><span>{totalLabel}</span><b>{n2(total)}</b></div>
               </section>
