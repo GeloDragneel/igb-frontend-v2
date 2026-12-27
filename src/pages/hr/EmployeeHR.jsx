@@ -385,7 +385,7 @@ function EmployeePopup({ emp, notify, onClose, onChanged, onAdded, branchMode = 
 
           {/* SALARY */}
           {data && tab === "salary" && (edit?.type === "salary"
-            ? <SalaryForm {...forms} />
+            ? <SalaryForm {...forms} row={edit.row} />
             : (() => {
               const cur = data.salaries.find((s) => s.is_default);
               return (
@@ -412,9 +412,18 @@ function EmployeePopup({ emp, notify, onClose, onChanged, onAdded, branchMode = 
                       { key: "daily_rate", label: "Daily", cls: "n", money: true },
                       { key: "allowance", label: "Allowance", cls: "n", money: true },
                       { key: "description", label: "Description", cls: "wrap", render: (r) => <>{r.description || "—"}<span className="hr-sub">{r.reason}</span></> },
+                      // {
+                      //   key: "act", label: "", cls: "n", render: (r) => (r.is_default ? <Badge status="default" />
+                      //     : <button type="button" className="btn btn-sm" onClick={() => api.put(`/hr/salaries/${r.id}/default`).then((x) => done(x.message)).catch(fail)}>Set default</button>)
+                      // },
                       {
-                        key: "act", label: "", cls: "n", render: (r) => (r.is_default ? <Badge status="default" />
-                          : <button type="button" className="btn btn-sm" onClick={() => api.put(`/hr/salaries/${r.id}/default`).then((x) => done(x.message)).catch(fail)}>Set default</button>)
+                        key: "act", label: "", cls: "n", render: (r) => (
+                          <span className="hr-actions">
+                            <button type="button" className="btn btn-sm" onClick={() => setEdit({ type: "salary", row: r })}>Edit</button>
+                            {r.is_default ? <Badge status="default" />
+                              : <button type="button" className="btn btn-sm" onClick={() => api.put(`/hr/salaries/${r.id}/default`).then((x) => done(x.message)).catch(fail)}>Set default</button>}
+                          </span>
+                        )
                       },
                     ]} />
                   )}
@@ -654,10 +663,18 @@ function ShiftForm({ empId, current, shifts, done, fail, back }) {
   );
 }
 
-function SalaryForm({ empId, done, fail, back, inline = false, initial = null, onDraft }) {
+function SalaryForm({ empId, row = null, done, fail, back, inline = false, initial = null, onDraft }) {
+  // row = a saved rate being edited
+  const fromRow = row ? {
+    salary_type: row.salary_type === "daily" ? "daily" : "monthly",
+    monthly_rate: row.monthly_rate ?? "", daily_rate: row.daily_rate ?? "", allowance: row.allowance ?? 0,
+    work_days_per_year: Number(row.work_days_per_year) || 313,
+    description: row.description || "", reason: row.reason || "",
+    effective_from: String(row.effective_from || todayPH()).slice(0, 10), is_default: !!row.is_default,
+  } : {};
   const [f, set] = useForm({
     salary_type: "monthly", monthly_rate: "", daily_rate: "", allowance: 0, work_days_per_year: 313,
-    description: "", reason: "", effective_from: todayPH(), is_default: true, ...(initial || {}),
+    description: "", reason: "", effective_from: todayPH(), is_default: true, ...(initial || {}), ...fromRow,
   });
   // new employee: hand the rate to the popup on every change (null = no salary yet)
   useEffect(() => {
@@ -674,14 +691,16 @@ function SalaryForm({ empId, done, fail, back, inline = false, initial = null, o
   const monthly = f.salary_type === "daily" ? (Number(f.daily_rate) * days) / 12 : Number(f.monthly_rate);
   const save = () => {
     setBusy(true);
-    api.post(`/hr/employees/${empId}/salaries`, {
+    const body = {
       ...f, monthly_rate: f.salary_type === "monthly" ? f.monthly_rate : null, daily_rate: f.salary_type === "daily" ? f.daily_rate : null,
-    }).then((r) => done(r.message)).catch(fail).finally(() => setBusy(false));
+    };
+    (row ? api.put(`/hr/salaries/${row.id}`, body) : api.post(`/hr/employees/${empId}/salaries`, body))
+      .then((r) => done(r.message)).catch(fail).finally(() => setBusy(false));
   };
   const rateKey = f.salary_type === "monthly" ? "monthly_rate" : "daily_rate";
   return (
-    <FormCard inline={inline} title={inline ? "Salary" : "New salary rate"} sub={inline ? "Optional · becomes his default rate · saved with the employee" : "Old rates stay in the history (e.g. after a DOLE wage order)"} back={back} save={save}
-      disabled={busy || !(daily > 0)} saveLabel={busy ? "Saving…" : "Save rate"}
+    <FormCard inline={inline} title={inline ? "Salary" : row ? "Edit salary rate" : "New salary rate"} sub={inline ? "Optional · becomes his default rate · saved with the employee" : row ? "Fix this rate · the other rates stay as they are" : "Old rates stay in the history (e.g. after a DOLE wage order)"} back={back} save={save}
+      disabled={busy || !(daily > 0)} saveLabel={busy ? "Saving…" : row ? "Update rate" : "Save rate"}
       aside={(
         <div className="hr-calc">
           <span><small>Monthly</small><b>{n2(monthly)}</b></span>

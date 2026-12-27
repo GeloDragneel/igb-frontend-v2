@@ -806,6 +806,7 @@ function LoanView({ id, notify, onClose, onChanged }) {
   const [remarks, setRemarks] = useState("");
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState("schedule");
+  const [editPay, setEditPay] = useState(null);   // payment being edited (wrong date / OR # / remarks)
   // Print / PDF: made on the server (GET /print/loan/{id}), shown here like the Purchase Order print
   const [pdf, setPdf] = useState(null);          // { url, name }
   const [printing, setPrinting] = useState(false);
@@ -934,10 +935,18 @@ function LoanView({ id, notify, onClose, onChanged }) {
                   { key: "interest_paid", label: "Interest", cls: "n", money: true },
                   { key: "penalty_paid", label: "Penalty", cls: "n", money: true },
                   { key: "remarks", label: "Remarks", cls: "wrap" },
+                  {
+                    key: "act", label: "", cls: "n", render: (p) => (p.source === "payroll" ? <span className="hr-muted" title="Payroll deductions are changed in Payroll">—</span>
+                      : <button type="button" className="btn btn-sm" onClick={() => setEditPay(p)}>Edit</button>)
+                  },
                 ]} />
               ))}
           </div>
         </div>
+      )}
+      {editPay && (
+        <PaymentEdit row={editPay} onClose={() => setEditPay(null)}
+          onSave={(body) => run(api.put(`/lending/payments/${editPay.id}`, body)).then((r) => { if (r) setEditPay(null); })} busy={busy} />
       )}
       {pdf && (
         <Modal title={`Loan · ${loan?.reference_no || id}`} onClose={closePdf} size="xxlg"
@@ -945,6 +954,27 @@ function LoanView({ id, notify, onClose, onChanged }) {
           <iframe src={pdf.url} title={pdf.name} style={{ width: "100%", height: "calc(100vh - 220px)", minHeight: 420, border: 0 }} />
         </Modal>
       )}
+    </Modal>
+  );
+}
+
+/** edit a recorded loan payment: date, OR # and remarks (the amount and its split stay the same) */
+function PaymentEdit({ row, onClose, onSave, busy }) {
+  const [f, setF] = useState({
+    payment_date: String(row.payment_date || todayPH()).slice(0, 10), or_number: row.or_number || "", remarks: row.remarks || "",
+  });
+  return (
+    <Modal title={`Edit payment · ${row.or_number || fmtDate(row.payment_date)}`} onClose={onClose}
+      footer={<>
+        <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+        <button className="btn btn-primary" onClick={() => onSave(f)} disabled={busy || !f.payment_date}>{busy ? "Saving…" : "Save changes"}</button>
+      </>}>
+      <div className="hr-form">
+        <Field label="Date"><input type="date" className="input" value={f.payment_date} onChange={(e) => setF({ ...f, payment_date: e.target.value })} autoFocus /></Field>
+        <Field label="AR / OR #"><input className="input" value={f.or_number} onChange={(e) => setF({ ...f, or_number: e.target.value })} /></Field>
+        <Field label="Remarks" wide><input className="input" value={f.remarks} onChange={(e) => setF({ ...f, remarks: e.target.value })} /></Field>
+        <Field label="Amount" hint="The amount can't be changed here"><input className="input" value={n2(row.amount)} disabled /></Field>
+      </div>
     </Modal>
   );
 }
