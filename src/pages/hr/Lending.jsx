@@ -6,6 +6,7 @@ import SearchSelect from "../../components/SearchSelect";
 import { Badge, DataTable, EmployeeSelect, Field, Pager, Tabs, api, fmtDate, n2, pct, todayPH, useForm, usePaged } from "./HRShared";
 import "./Lending.css";
 import "./LendingInvest.css";
+import "./LendingTotals.css";
 import { apiBlob } from "../../context/AuthContext";
 
 const RATE_LABEL = { per_day: "per day", per_month: "per month", fixed: "fixed", flat: "per due · flat" };
@@ -346,6 +347,16 @@ function MemberSelect({ members, value, onChange }) {
 }
 const who = (key) => (String(key).startsWith("e") ? { employee_id: Number(String(key).slice(1)), member_id: null } : { member_id: Number(String(key).slice(1)), employee_id: null });
 
+/** footer: totals of ALL the rows of the filter (every page), from the server */
+function AllTotals({ count, label, items }) {
+  return (
+    <div className="ln-alltot">
+      <span className="ln-alltot-title">Total · all {count} {label}</span>
+      {items.map(([l, v]) => <span key={l} className="ln-alltot-item"><small>{l}</small><b>{n2(v)}</b></span>)}
+    </div>
+  );
+}
+
 /** section toolbar: filters, search and the main button on ONE line */
 function SectionBar({ children }) {
   return <header className="ln-head">{children}</header>;
@@ -394,6 +405,11 @@ function Investments({ notify, lk, refresh, tick }) {
           { key: "lock", label: "", render: (r) => (r.today?.in_lock_in ? <span className="hr-sub">lock-in until {fmtDate(r.today.lock_in_ends)}</span> : null) },
           { key: "status", label: head("status", "Status"), render: (r) => <Badge status={r.status} /> },
         ]} />
+      {pg.data?.totals && (
+        <AllTotals count={pg.pager.total} label="investment(s)" items={[
+          ["Invested", pg.data.totals.invested], ["Earned to date", pg.data.totals.earned], ["Cash-out value today", pg.data.totals.value],
+        ]} />
+      )}
       <Pager {...pg.pager} label="investment(s)" />
       {modal?.type === "invest" && <InvestModal lk={lk} onClose={() => setModal(null)} onDone={done} onFail={fail(notify)} />}
       {modal?.type === "view" && <InvestmentView id={modal.id} notify={notify} onClose={() => setModal(null)} onChanged={refresh} />}
@@ -615,7 +631,7 @@ function Loans({ notify, lk, refresh, tick }) {
         <input className="input ln-search" type="search" placeholder="Search LN #, borrower, ID…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search loans" />
         <button type="button" className="btn btn-primary btn-sm" onClick={() => setModal({ type: "apply" })}>New loan</button>
       </SectionBar>
-      <DataTable loading={pg.loading} rows={pg.rows} empty={q ? "No loan matches the search." : undefined} onRow={(r) => setModal({ type: "view", id: r.id })} totals={["principal", "total_payable", "total_paid", "balance"]}
+      <DataTable loading={pg.loading} rows={pg.rows} empty={q ? "No loan matches the search." : undefined} onRow={(r) => setModal({ type: "view", id: r.id })} /* totals={["principal", "total_payable", "total_paid", "balance"]}  per page → all loans below */
         cols={[
           { key: "reference_no", label: head("reference_no", "Ref #"), render: (r) => <><b>{r.reference_no}</b><span className="hr-sub">{r.date_released ? fmtDate(r.date_released) : "not released"}</span></> },
           { key: "member", label: head("member", "Borrower"), render: (r) => r.member?.name },
@@ -629,6 +645,11 @@ function Loans({ notify, lk, refresh, tick }) {
           { key: "deduction_mode", label: head("deduction_mode", "Pay by"), render: (r) => (r.deduction_mode === "payroll" ? "Payroll" : "Manual") },
           { key: "status", label: head("status", "Status"), render: (r) => <LoanStatus status={r.status} /> },
         ]} />
+      {pg.data?.totals && (
+        <AllTotals count={pg.pager.total} label="loan(s)" items={[
+          ["Principal", pg.data.totals.principal], ["Payable", pg.data.totals.total_payable], ["Paid", pg.data.totals.total_paid], ["Balance", pg.data.totals.balance],
+        ]} />
+      )}
       <Pager {...pg.pager} label="loan(s)" />
       {modal?.type === "apply" && <LoanApply lk={lk} onClose={() => setModal(null)} onDone={done} onFail={fail(notify)} />}
       {modal?.type === "view" && <LoanView id={modal.id} notify={notify} onClose={() => setModal(null)} onChanged={refresh} />}

@@ -1,0 +1,38 @@
+/* Lending → Investments / Loans: totals of ALL rows (every page) under the table */
+.ln-alltot {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    margin-top: 6px;
+    background: #eef2ff;
+    border: 1px solid #c7d2fe;
+    border-radius: 8px;
+}
+
+.ln-alltot-title {
+    font-weight: 600;
+    color: #1e3a8a;
+    margin-right: auto;
+}
+
+.ln-alltot-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    line-height: 1.2;
+}
+
+.ln-alltot-item small {
+    font-size: 11px;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+}
+
+.ln-alltot-item b {
+    font-size: 15px;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+}
