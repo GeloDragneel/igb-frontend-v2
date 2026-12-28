@@ -998,8 +998,10 @@ function LoanList({ notify, lk, refresh, tick, viewSwitch }) {
           { key: "reference_no", label: head("reference_no", "Ref #"), render: (r) => <><b>{r.reference_no}</b><span className="hr-sub">{r.date_released ? fmtDate(r.date_released) : "not released"}</span></> },
           { key: "member", label: head("member", "Borrower"), render: (r) => r.member?.name },
           { key: "rate", label: head("interest", "Interest"), render: rateText },
-          { key: "term", label: head("term", "Term"), render: termText },
+          // { key: "term", label: head("term", "Term"), render: termText },   // hidden
           { key: "principal", label: head("principal", "Principal", true), cls: "n", money: true },
+          // interest of the whole loan (principal + interest = payable)
+          { key: "total_interest", label: "Interest amount", cls: "n", render: (r) => n2(r.total_interest ?? Math.max(0, Number(r.total_payable) - Number(r.principal))) },
           { key: "total_payable", label: head("total_payable", "Payable", true), cls: "n", money: true },
           { key: "amount_per_due", label: head("amount_per_due", "Per due", true), cls: "n", money: true },
           { key: "total_paid", label: head("total_paid", "Paid", true), cls: "n", money: true },
@@ -1010,7 +1012,9 @@ function LoanList({ notify, lk, refresh, tick, viewSwitch }) {
         ]} />
       {pg.data?.totals && (
         <AllTotals count={pg.pager.total} label="loan(s)" items={[
-          ["Principal", pg.data.totals.principal], ["Payable", pg.data.totals.total_payable], ["Paid", pg.data.totals.total_paid], ["Balance", pg.data.totals.balance],
+          ["Principal", pg.data.totals.principal],
+          ["Interest amount", pg.data.totals.total_interest ?? Number(pg.data.totals.total_payable) - Number(pg.data.totals.principal)],
+          ["Payable", pg.data.totals.total_payable], ["Paid", pg.data.totals.total_paid], ["Balance", pg.data.totals.balance],
         ]} />
       )}
       <Pager {...pg.pager} label="loan(s)" />
