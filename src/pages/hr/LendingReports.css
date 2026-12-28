@@ -1,0 +1,143 @@
+/* Lending → Reports */
+.ln-rep-load {
+    padding: 16px;
+}
+
+.ln-rep-table {
+    max-height: 62vh;
+    overflow: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+}
+
+.ln-rep-table table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0;
+}
+
+.ln-rep-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #1e40af;
+    color: #fff;
+    font-size: 12px;
+    text-transform: uppercase;
+    padding: 8px 10px;
+    white-space: nowrap;
+}
+
+.ln-rep-table td {
+    padding: 6px 10px;
+    font-size: 13px;
+    border-top: 1px solid #f1f5f9;
+    white-space: nowrap;
+}
+
+.ln-rep-table td.wrap {
+    white-space: normal;
+    min-width: 260px;
+}
+
+.ln-rep-table .n {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.ln-rep-table tr.is-first td {
+    border-top: 1px solid #cbd5e1;
+}
+
+.ln-rep-table tr.is-cont td {
+    border-top: 0;
+}
+
+.ln-rep-table td.ln-cr {
+    padding-left: 28px;
+}
+
+/* credits indented, like a journal */
+.ln-rep-table tr.is-open td {
+    background: #f8fafc;
+}
+
+.ln-rep-table tfoot td {
+    position: sticky;
+    bottom: 0;
+    background: #e0e7ff;
+    border-top: 2px solid #1e40af;
+}
+
+.ln-is {
+    max-width: 640px;
+    margin: 8px auto 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 18px 22px;
+    background: #fff;
+}
+
+.ln-is h4 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.ln-is>p {
+    margin: 2px 0 12px;
+}
+
+.ln-is-sec {
+    margin-top: 12px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #64748b;
+    letter-spacing: .04em;
+}
+
+.ln-is-line {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    padding: 7px 0 7px 14px;
+    border: 0;
+    border-bottom: 1px dashed #e2e8f0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+}
+
+button.ln-is-line {
+    cursor: pointer;
+}
+
+button.ln-is-line:hover span {
+    color: #2563eb;
+    text-decoration: underline;
+}
+
+.ln-is-line b {
+    font-variant-numeric: tabular-nums;
+}
+
+.ln-is-line.is-sub {
+    padding-left: 0;
+    font-weight: 700;
+    border-bottom: 1px solid #94a3b8;
+}
+
+.ln-is-line.is-net {
+    padding: 10px 0 0;
+    margin-top: 10px;
+    border-top: 3px double #1e3a8a;
+    border-bottom: 0;
+    font-size: 17px;
+    font-weight: 800;
+    color: #1e3a8a;
+}
+
+.ln-is-line.is-net.is-neg {
+    color: #b91c1c;
+}

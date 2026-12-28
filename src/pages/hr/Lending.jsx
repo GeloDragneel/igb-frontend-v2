@@ -10,6 +10,7 @@ import "./LendingTotals.css";
 import "./LendingDeduction.css";
 import "./LendingDashDetail.css";
 import "./LendingBorrowers.css";
+import "./LendingReports.css";
 import { apiBlob } from "../../context/AuthContext";
 
 const RATE_LABEL = { per_day: "per day", per_month: "per month", fixed: "fixed", flat: "per due · flat" };
@@ -42,7 +43,7 @@ export default function Lending() {
         <aside className="ln-page-side"><Dashboard {...ctx} /></aside>
         <div className="ln-page-main" ref={mainRef}>
           <div className="ln-tabbar">
-            <Tabs value={tab} onChange={setTab} tabs={[["investments", "Investments"], ["loans", "Loans"], ["dues", "Over Due / Due Today"], ["cashout", "Cash-out"], ["members", "Members"], ["settings", "Settings"]]} />
+            <Tabs value={tab} onChange={setTab} tabs={[["investments", "Investments"], ["loans", "Loans"], ["dues", "Over Due / Due Today"], ["cashout", "Cash-out"], ["members", "Members"], ["reports", "Reports"], ["settings", "Settings"]]} />
             <button type="button" className="btn btn-sm ln-refresh" onClick={refresh} title="Reload the dashboard and the list">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" />
@@ -55,6 +56,7 @@ export default function Lending() {
           {tab === "dues" && <Dues {...ctx} />}
           {tab === "cashout" && <CashoutSheet {...ctx} />}
           {tab === "members" && <Members {...ctx} />}
+          {tab === "reports" && <LendingReports {...ctx} />}
           {tab === "settings" && <Settings {...ctx} />}
         </div>
       </div>
@@ -1508,6 +1510,119 @@ function PaymentEdit({ row, onClose, onSave, busy }) {
     </Modal>
   );
 }
+
+/* =====================================================================
+   REPORTS: Income Statement · Journal · Ledger (from the lending records, cash basis)
+   ===================================================================== */
+function LendingReports({ notify, tick }) {
+  const [report, setReport] = useState("income");
+  const [from, setFrom] = useState(`${todayPH().slice(0, 4)}-01-01`);
+  const [to, setTo] = useState(todayPH());
+  const [q, setQ] = useState("");
+  const [account, setAccount] = useState("1000");
+  const [res, setRes] = useState(null);             // { key, d } · the answer is used only for the report it was asked for
+  const [err, setErr] = useState("");
+  const path = { income: "income-statement", journal: "journal", ledger: "ledger" }[report];
+  const params = listQs({ from, to, ...(report === "journal" && { q: q.trim() }), ...(report === "ledger" && { account }) });
+  const key = `${path}?${params}`;
+  // switching report: the old answer (another shape) is never drawn with the new report
+  const data = res && res.key === key ? res.d : null;
+  useEffect(() => {
+    setErr("");
+    if (!from || !to) return undefined;
+    let live = true;
+    const t = setTimeout(() => api.get(`/lending/reports/${key}`).then((d) => { if (live) setRes({ key, d }); })
+      .catch((e) => { if (live) setErr(e.message || "Couldn't load the report."); }), report === "journal" && q ? 300 : 0);
+    return () => { live = false; clearTimeout(t); };
+  }, [key, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openLedger = (acc) => { setAccount(acc); setReport("ledger"); };
+  const period = `${fmtDate(from)} – ${fmtDate(to)}`;
+  return (
+    <section className="card hr-section">
+      <SectionBar>
+        <Chips label="Report" value={report} onChange={setReport} options={[["income", "Income Statement"], ["journal", "Journal"], ["ledger", "Ledger"]]} />
+        <label className="ln-inline">From <input type="date" className="input" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
+        <label className="ln-inline">To <input type="date" className="input" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
+        {report === "journal" && <input className="input ln-search" type="search" placeholder="Search ref #, name, type…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search journal" />}
+        {report === "ledger" && (
+          <label className="ln-inline">Account
+            <select className="input" value={account} onChange={(e) => setAccount(e.target.value)}>
+              {(data?.accounts || LEDGER_ACCOUNTS).map((a) => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}
+            </select>
+          </label>
+        )}
+        <PrintButtons notify={notify} name={`${path.toUpperCase()}-${from}-${to}`} url={`/print/lending-report/${path}?${params}`} />
+      </SectionBar>
+      {err && <div className="alert-error" role="alert">{err}</div>}
+      {!data && !err && <p className="hr-muted ln-rep-load">Loading…</p>}
+
+      {data && report === "income" && (
+        <div className="ln-is">
+          <h4>Income Statement</h4>
+          <p className="hr-muted">{period} · cash basis (interest and penalties when paid · investors' profit share when credited)</p>
+          <div className="ln-is-sec">Income</div>
+          {(data.income || []).map((l) => <button type="button" key={l.account} className="ln-is-line" onClick={() => openLedger(l.account)} title="Open the ledger"><span>{l.account} · {l.name}</span><b>{n2(l.amount)}</b></button>)}
+          <div className="ln-is-line is-sub"><span>Total income</span><b>{n2(data.total_income)}</b></div>
+          <div className="ln-is-sec">Expenses</div>
+          {(data.expenses || []).map((l) => <button type="button" key={l.account} className="ln-is-line" onClick={() => openLedger(l.account)} title="Open the ledger"><span>{l.account} · {l.name}</span><b>{n2(l.amount)}</b></button>)}
+          <div className="ln-is-line is-sub"><span>Total expenses</span><b>{n2(data.total_expenses)}</b></div>
+          <div className={`ln-is-line is-net${data.net_income < 0 ? " is-neg" : ""}`}><span>Net income</span><b>{n2(data.net_income)}</b></div>
+        </div>
+      )}
+
+      {data && report === "journal" && (
+        <>
+          <div className="ln-rep-table">
+            <table className="table">
+              <thead><tr><th>Date</th><th>Ref #</th><th>Type</th><th>Description</th><th>Acct</th><th>Account</th><th className="n">Debit</th><th className="n">Credit</th></tr></thead>
+              <tbody>
+                {data.rows.map((r, i) => (
+                  <tr key={i} className={r.first ? "is-first" : "is-cont"}>
+                    <td>{r.first ? fmtDate(r.date) : ""}</td><td>{r.first ? <b>{r.ref}</b> : ""}</td><td>{r.first ? r.type : ""}</td>
+                    <td className="wrap">{r.description}</td><td>{r.account}</td>
+                    <td className={r.credit > 0 ? "ln-cr" : ""}>{r.account_name}</td>
+                    <td className="n">{r.debit ? n2(r.debit) : ""}</td><td className="n">{r.credit ? n2(r.credit) : ""}</td>
+                  </tr>
+                ))}
+                {data.rows.length === 0 && <tr><td colSpan={8} className="c hr-muted">No entry in this period.</td></tr>}
+              </tbody>
+              <tfoot><tr><td colSpan={6}><b>Total · {new Set(data.rows.map((r) => r.entry)).size} entr(ies)</b></td><td className="n"><b>{n2(data.total_debit)}</b></td><td className="n"><b>{n2(data.total_credit)}</b></td></tr></tfoot>
+            </table>
+          </div>
+        </>
+      )}
+
+      {data && report === "ledger" && (
+        <>
+          <div className="ln-co-sum">
+            <div><small>Opening balance · {fmtDate(from)}</small><b>{n2(data.opening)}</b></div>
+            <div><small>Debits</small><b>{n2(data.total_debit)}</b></div>
+            <div><small>Credits</small><b>{n2(data.total_credit)}</b></div>
+            <div className="is-blue"><small>Closing balance · {fmtDate(to)}</small><b>{n2(data.closing)}</b></div>
+          </div>
+          <div className="ln-rep-table">
+            <table className="table">
+              <thead><tr><th>Date</th><th>Ref #</th><th>Type</th><th>Description</th><th className="n">Debit</th><th className="n">Credit</th><th className="n">Balance</th></tr></thead>
+              <tbody>
+                <tr className="is-open"><td>{fmtDate(from)}</td><td /><td /><td><b>Opening balance</b></td><td /><td /><td className="n"><b>{n2(data.opening)}</b></td></tr>
+                {data.rows.map((r, i) => (
+                  <tr key={i}><td>{fmtDate(r.date)}</td><td><b>{r.ref}</b></td><td>{r.type}</td><td className="wrap">{r.description}</td>
+                    <td className="n">{r.debit ? n2(r.debit) : ""}</td><td className="n">{r.credit ? n2(r.credit) : ""}</td><td className="n">{n2(r.balance)}</td></tr>
+                ))}
+              </tbody>
+              <tfoot><tr><td colSpan={4}><b>{data.account} · {data.account_name} · {data.rows.length} line(s)</b></td><td className="n"><b>{n2(data.total_debit)}</b></td><td className="n"><b>{n2(data.total_credit)}</b></td><td className="n"><b>{n2(data.closing)}</b></td></tr></tfoot>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+const LEDGER_ACCOUNTS = [
+  { code: "1000", name: "Cash" }, { code: "1100", name: "Loans Receivable" }, { code: "2100", name: "Interest Payable to Investors" },
+  { code: "3000", name: "Investors' Capital" }, { code: "4000", name: "Interest Income" }, { code: "4100", name: "Penalty Income" },
+  { code: "5000", name: "Investors' Interest Share" },
+];
 
 /* =====================================================================
    MEMBERS + SETTINGS
