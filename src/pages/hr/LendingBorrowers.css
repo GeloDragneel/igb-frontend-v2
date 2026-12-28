@@ -113,3 +113,15 @@
     color: #1e3a8a;
     font-size: 13px;
 }
+
+/* delete payment */
+.btn.ln-danger-solid {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #fff;
+}
+
+.btn.ln-danger-solid:disabled {
+    background: #fca5a5;
+    border-color: #fca5a5;
+}

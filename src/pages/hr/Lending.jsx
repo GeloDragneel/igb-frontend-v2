@@ -1363,6 +1363,7 @@ function LoanView({ id, notify, onClose, onChanged, embedded = false }) {
   const [list, setList] = useState("schedule");
   const [editPay, setEditPay] = useState(null);   // payment being edited (wrong date / OR # / remarks)
   const [payDue, setPayDue] = useState(null);     // the due being paid (per record)
+  const [delPay, setDelPay] = useState(null);     // payment to delete (type DELETE)
   // Print / PDF: made on the server (GET /print/loan/{id}), shown here like the Purchase Order print
   const [pdf, setPdf] = useState(null);          // { url, name }
   const [printing, setPrinting] = useState(false);
@@ -1512,7 +1513,10 @@ function LoanView({ id, notify, onClose, onChanged, embedded = false }) {
                   { key: "remarks", label: "Remarks", cls: "wrap" },
                   {
                     key: "act", label: "", cls: "n", render: (p) => (p.source === "payroll" ? <span className="hr-muted" title="Payroll deductions are changed in Payroll">—</span>
-                      : <button type="button" className="btn btn-sm" onClick={() => setEditPay(p)}>Edit</button>)
+                      : <span className="ln-print">
+                        <button type="button" className="btn btn-sm" onClick={() => setEditPay(p)}>Edit</button>
+                        <button type="button" className="btn btn-sm ln-danger" onClick={() => setDelPay(p)}>Delete</button>
+                      </span>)
                   },
                 ]} />
               ))}
@@ -1522,6 +1526,10 @@ function LoanView({ id, notify, onClose, onChanged, embedded = false }) {
       {payDue && (
         <PayDue due={payDue} busy={busy} onClose={() => setPayDue(null)}
           onSave={(body) => run(api.post(`/lending/loans/${id}/payments`, body)).then((r) => { if (r) setPayDue(null); })} />
+      )}
+      {delPay && (
+        <PaymentDelete row={delPay} busy={busy} onClose={() => setDelPay(null)}
+          onDelete={() => run(api.del(`/lending/payments/${delPay.id}?confirm=DELETE`)).then((r) => { if (r) setDelPay(null); })} />
       )}
       {editPay && (
         <PaymentEdit row={editPay} onClose={() => setEditPay(null)}
@@ -1534,6 +1542,26 @@ function LoanView({ id, notify, onClose, onChanged, embedded = false }) {
         </Modal>
       )}
     </>
+  );
+}
+
+/** delete a manual payment: type DELETE to confirm · its due gets the amount back */
+function PaymentDelete({ row, onClose, onDelete, busy }) {
+  const [text, setText] = useState("");
+  const ok = text.trim() === "DELETE";
+  return (
+    <Modal title="Delete payment" onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn btn-primary ln-danger-solid" disabled={!ok || busy} onClick={onDelete}>{busy ? "Deleting…" : "Delete payment"}</button></>}>
+      <p>
+        Delete the payment of <b>{n2(row.amount)}</b> on <b>{fmtDate(row.payment_date)}</b>{row.or_number ? <> · OR <b>{row.or_number}</b></> : null}?
+        {" "}Its due goes back to unpaid / partial and the loan balance goes up by {n2(row.amount)}.
+      </p>
+      <Field label={<>Type <b>DELETE</b> to confirm</>} wide>
+        <input className="input" value={text} autoFocus placeholder="DELETE" onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && ok && !busy) onDelete(); }} />
+      </Field>
+    </Modal>
   );
 }
 
