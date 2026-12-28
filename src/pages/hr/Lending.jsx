@@ -43,7 +43,7 @@ export default function Lending() {
         <aside className="ln-page-side"><Dashboard {...ctx} /></aside>
         <div className="ln-page-main" ref={mainRef}>
           <div className="ln-tabbar">
-            <Tabs value={tab} onChange={setTab} tabs={[["investments", "Investments"], ["loans", "Loans"], ["dues", "Over Due / Due Today"], ["cashout", "Cash-out"], ["members", "Members"], ["reports", "Reports"], ["settings", "Settings"]]} />
+            <Tabs value={tab} onChange={setTab} tabs={[["investments", "Investments"], ["loans", "Loans"], ["dues", "Over Due / Due Today"], ["cashout", "Cash-out"], ["collection", "Collection"], ["members", "Members"], ["reports", "Reports"], ["settings", "Settings"]]} />
             <button type="button" className="btn btn-sm ln-refresh" onClick={refresh} title="Reload the dashboard and the list">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" />
@@ -57,6 +57,7 @@ export default function Lending() {
           {tab === "cashout" && <CashoutSheet {...ctx} />}
           {tab === "members" && <Members {...ctx} />}
           {tab === "reports" && <LendingReports {...ctx} />}
+          {tab === "collection" && <Collection {...ctx} />}
           {tab === "settings" && <Settings {...ctx} />}
         </div>
       </div>
@@ -646,7 +647,8 @@ function useServerPage(url, params, tick, initialPerPage = 25) {
     const t = setTimeout(() => {
       const qs = new URLSearchParams({ page, per_page: perPage });
       Object.entries(params).forEach(([k, v]) => { if (v !== "" && v !== null && v !== undefined) qs.set(k, String(v).trim()); });
-      api.get(`${url}?${qs}`).then(setData).catch(() => setData({ rows: [], total: 0, page: 1, per_page: perPage }));
+      // the server's error is kept (shown by the list) instead of looking like "no rows"
+      api.get(`${url}?${qs}`).then(setData).catch((e) => setData({ rows: [], total: 0, page: 1, per_page: perPage, error: e?.message || "Couldn't load." }));
     }, params.q ? 300 : 0);
     return () => clearTimeout(t);
   }, [url, key, page, perPage, tick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1397,14 +1399,15 @@ function LoanView({ id, notify, onClose, onChanged, embedded = false }) {
     <div className="ln-embed">
       <div className="ln-embed-bar">
         <b>{loan ? `Loan ${loan.reference_no}` : "Loan"}</b>
-        {loan && <button className="btn btn-sm" onClick={openPdf} disabled={printing}>{printing ? "Making PDF…" : "Print / PDF"}</button>}
+        {/* Print / PDF + Excel of the loan */}
+        {loan && <PrintButtons notify={notify} name={`LOAN-${loan.reference_no}`} url={`/print/loan/${id}`} />}
       </div>
       {children}
     </div>
   ) : (
     <Modal title={loan ? `Loan ${loan.reference_no}` : "Loan"} onClose={onClose} size="lg"
       footer={<>
-        {loan && <button className="btn" onClick={openPdf} disabled={printing}>{printing ? "Making PDF…" : "Print / PDF"}</button>}
+        {loan && <PrintButtons notify={notify} name={`LOAN-${loan.reference_no}`} url={`/print/loan/${id}`} />}
         <button className="btn" onClick={onClose}>Close</button>
       </>}>{children}</Modal>
   ));
@@ -1583,6 +1586,48 @@ function PaymentEdit({ row, onClose, onSave, busy }) {
         <Field label="Amount" hint="The amount can't be changed here"><input className="input" value={n2(row.amount)} disabled /></Field>
       </div>
     </Modal>
+  );
+}
+
+/* =====================================================================
+   COLLECTION = the ACKNOWLEDGEMENT REPORT sheet: every loan payment
+   NO · DATE · AR NO · LOAN NO. · NAME · PAYMENT # · PRINCIPAL · INTEREST · AMOUNT
+   ===================================================================== */
+function Collection({ notify, tick, refresh }) {
+  const [from, setFrom] = useState(`${todayPH().slice(0, 4)}-01-01`);
+  const [to, setTo] = useState(todayPH());
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState({ key: "date", dir: "asc" });
+  const [open, setOpen] = useState(null);           // loan id → the loan screen
+  const pg = useServerPage("/lending/collections", { from, to, q, sort: sort.key, dir: sort.dir }, tick);
+  const head = (key, label, right) => <SortHead k={key} label={label} sort={sort} setSort={setSort} right={right} />;
+  const t = pg.data?.totals;
+  const offset = ((pg.pager.page || 1) - 1) * (pg.pager.perPage || pg.pager.per_page || 0);
+  return (
+    <section className="card hr-section">
+      <SectionBar>
+        <label className="ln-inline">From <input type="date" className="input" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="ln-inline">To <input type="date" className="input" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+        <input className="input ln-search" type="search" placeholder="Search AR #, LN #, name…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search collection" />
+        <PrintButtons notify={notify} name={`COLLECTION-${from || "start"}-${to || "today"}`} url={`/print/lending-collection?${listQs({ from, to, q: q.trim(), sort: sort.key, dir: sort.dir })}`} />
+      </SectionBar>
+      {pg.data?.error && <div className="alert-error" role="alert">Collection didn't load: {pg.data.error}</div>}
+      <DataTable loading={pg.loading} rows={pg.rows} empty={pg.data?.error ? "—" : "No payment in this period."} onRow={(r) => setOpen(r.loan_id)}
+        cols={[
+          { key: "no", label: "No", cls: "c", render: (r) => offset + pg.rows.indexOf(r) + 1 },
+          { key: "date", label: head("date", "Date"), render: (r) => fmtDate(r.date) },
+          { key: "ar_no", label: head("ar_no", "AR No"), render: (r) => r.ar_no || "—" },
+          { key: "loan_no", label: head("loan_no", "Loan No."), render: (r) => <b>{r.loan_no}</b> },
+          { key: "name", label: head("name", "Name") },
+          { key: "payment_no", label: head("payment_no", "Payment #"), cls: "c", render: (r) => r.payment_no ?? "—" },
+          { key: "principal", label: head("principal", "Principal", true), cls: "n", money: true },
+          { key: "interest", label: head("interest", "Interest", true), cls: "n", money: true },
+          { key: "amount", label: head("amount", "Amount", true), cls: "n", render: (r) => <b>{n2(r.amount)}</b> },
+        ]} />
+      {t && <AllTotals count={t.payments} label="payment(s)" items={[["Principal", t.principal], ["Interest", t.interest], ["Amount", t.amount]]} />}
+      <Pager {...pg.pager} label="payment(s)" />
+      {open && <LoanView id={open} notify={notify} onClose={() => setOpen(null)} onChanged={refresh} />}
+    </section>
   );
 }
 
