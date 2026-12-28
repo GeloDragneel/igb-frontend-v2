@@ -1,0 +1,131 @@
+/* Lending dashboard: every amount clickable → popup breakdown */
+.ln-dash-link {
+    cursor: pointer;
+    border-radius: 4px;
+}
+
+.ln-dash-link:hover {
+    text-decoration: underline;
+    text-decoration-style: dotted;
+    text-underline-offset: 4px;
+}
+
+.ln-dash-link:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
+.ln-dd {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.ln-dd-formula {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 10px 14px;
+    background: #f8fafc;
+    max-width: 560px;
+}
+
+.ln-dd-line {
+    display: grid;
+    grid-template-columns: 22px 1fr auto;
+    gap: 8px;
+    align-items: center;
+    padding: 5px 0;
+    border-bottom: 1px dashed #e2e8f0;
+    font-size: 14px;
+}
+
+.ln-dd-line b {
+    font-variant-numeric: tabular-nums;
+}
+
+.ln-dd-line.is-total {
+    border-bottom: 0;
+    border-top: 2px solid #94a3b8;
+    margin-top: 2px;
+    padding-top: 8px;
+    font-weight: 700;
+}
+
+.ln-dd-op {
+    color: #64748b;
+    font-weight: 700;
+    text-align: center;
+}
+
+.ln-dd-key {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: #2563eb;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ln-dd-key:hover {
+    text-decoration: underline;
+}
+
+.ln-dd-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.ln-dd-bar .ln-search {
+    max-width: 280px;
+}
+
+.ln-dd-table {
+    max-height: 55vh;
+    overflow: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+}
+
+.ln-dd-table table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0;
+}
+
+.ln-dd-table th {
+    position: sticky;
+    top: 0;
+    background: #f1f5f9;
+    z-index: 1;
+    font-size: 12px;
+    text-transform: uppercase;
+    color: #475569;
+    padding: 8px 10px;
+    white-space: nowrap;
+}
+
+.ln-dd-table td {
+    padding: 7px 10px;
+    border-top: 1px solid #f1f5f9;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.ln-dd-table tbody tr:nth-child(even) td {
+    background: #fafbfc;
+}
+
+.ln-dd-table .n {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.ln-dd-table tfoot td {
+    position: sticky;
+    bottom: 0;
+    background: #eef2ff;
+    border-top: 2px solid #c7d2fe;
+}

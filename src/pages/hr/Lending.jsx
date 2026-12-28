@@ -8,6 +8,8 @@ import "./Lending.css";
 import "./LendingInvest.css";
 import "./LendingTotals.css";
 import "./LendingDeduction.css";
+import "./LendingDashDetail.css";
+import "./LendingBorrowers.css";
 import { apiBlob } from "../../context/AuthContext";
 
 const RATE_LABEL = { per_day: "per day", per_month: "per month", fixed: "fixed", flat: "per due · flat" };
@@ -66,13 +68,20 @@ function Dashboard({ tick }) {
   const [err, setErr] = useState("");
   useEffect(() => { setD(null); setErr(""); api.get("/lending/dashboard").then(setD).catch((e) => { setErr(e?.message || ""); setD(false); }); }, [tick]);
   if (d === false) return <div className="ln-dash-empty">Couldn't load the dashboard.{err && <><br /><small>{err}</small></>}</div>;
+  const [detail, setDetail] = useState(null);          // dashboard key whose breakdown is open
   const v = (k) => (d ? n2(d[k]) : "…");
+  // every amount is clickable → popup with what makes it up (same divs / styles as before, just clickable)
+  const click = (key, label) => ({
+    role: "button", tabIndex: 0, title: `Show what makes up ${label}`,
+    onClick: () => d && setDetail(key),
+    onKeyDown: (e) => { if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setDetail(key); } },
+  });
   const Tile = ({ label, k, tone, subs = [] }) => (
     <div className={`ln-dash-tile ${tone || ""}`}>
       <div className="ln-dash-label">{label}</div>
-      <div className="ln-dash-value">{v(k)}</div>
+      <div className="ln-dash-value ln-dash-link" {...click(k, label)}>{v(k)}</div>
       {subs.map(([l, sk]) => (
-        <div className="ln-dash-sub" key={sk}><span>{l}</span><b>{v(sk)}</b></div>
+        <div className="ln-dash-sub ln-dash-link" key={sk} {...click(sk, l)}><span>{l}</span><b>{v(sk)}</b></div>
       ))}
     </div>
   );
@@ -87,7 +96,102 @@ function Dashboard({ tick }) {
         <Tile label="Total Receivable" k="total_receivable" tone="is-red" subs={[["Outstanding Principal", "outstanding_principal"], ["Future Interest", "future_interest"]]} />
         <Tile label="Net Profit" k="net_profit" tone="is-purple" />
       </div>
+      {detail && <DashDetail k={detail} onOpen={setDetail} onClose={() => setDetail(null)} />}
     </div>
+  );
+}
+
+/* popup of one dashboard amount: how it is computed + every investment / loan in it (all rows, total = the tile amount) */
+function DashDetail({ k, onOpen, onClose }) {
+  const notify = useToast();
+  const [x, setX] = useState(null);
+  // Print PDF / Excel: made on the server (GET /print/lending-dashboard/{key}), same rows as here (with the search)
+  const [pdf, setPdf] = useState(null);          // { url, name }
+  const [busy, setBusy] = useState("");
+  const fileOf = (fmt) => `LENDING-${String(x?.title || k).replace(/[^A-Za-z0-9]+/g, "_")}-${x?.as_of || ""}.${fmt}`;
+  const print = async (fmt) => {
+    setBusy(fmt);
+    try {
+      const blob = await apiBlob(`/print/lending-dashboard/${k}?format=${fmt}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`);
+      if (fmt === "pdf") {
+        setPdf({ url: URL.createObjectURL(new Blob([blob], { type: "application/pdf" })), name: fileOf("pdf") });
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a"); a.href = url; a.download = fileOf("xlsx"); a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      }
+    } catch (e) { notify(e.message || "Couldn't make the file.", "error"); }
+    finally { setBusy(""); }
+  };
+  const closePdf = () => { if (pdf) URL.revokeObjectURL(pdf.url); setPdf(null); };
+  const savePdf = () => { const a = document.createElement("a"); a.href = pdf.url; a.download = pdf.name; a.click(); };
+  const [err, setErr] = useState("");
+  const [q, setQ] = useState("");
+  useEffect(() => { setX(null); setErr(""); setQ(""); api.get(`/lending/dashboard/detail/${k}`).then(setX).catch((e) => setErr(e?.message || "Couldn't load.")); }, [k]);
+  const rows = useMemo(() => {
+    if (!x) return [];
+    const s = q.trim().toLowerCase();
+    return s ? x.rows.filter((r) => [r.reference_no, r.name].some((t) => String(t || "").toLowerCase().includes(s))) : x.rows;
+  }, [x, q]);
+  const num = (c) => c.type === "money" || c.type === "int";
+  const cell = (c, r) => (c.type === "money" ? n2(r[c.key]) : c.type === "date" ? (r[c.key] ? fmtDate(r[c.key]) : "—") : c.type === "int" ? Number(r[c.key] || 0) : (r[c.key] ?? "—"));
+  const sum = (key) => rows.reduce((t, r) => t + Number(r[key] || 0), 0);
+  const result = x ? x.formula.reduce((t, f) => t + (f.op === "−" ? -1 : 1) * Number(f.amount), 0) : 0;
+  return (
+    <Modal title={x ? `${x.title} · as of ${fmtDate(x.as_of)}` : "Loading…"} size="xlg" onClose={onClose}
+      footer={<>
+        <button className="btn" onClick={() => print("pdf")} disabled={!x || !!busy}>{busy === "pdf" ? "Making PDF…" : "Print / PDF"}</button>
+        <button className="btn" onClick={() => print("xlsx")} disabled={!x || !!busy}>{busy === "xlsx" ? "Making Excel…" : "Excel"}</button>
+        <button className="btn btn-primary" onClick={onClose}>Close</button>
+      </>}>
+      {err && <div className="ln-dash-empty">{err}</div>}
+      {!x && !err && <div className="ln-dash-empty">Loading…</div>}
+      {x && (
+        <div className="ln-dd">
+          {x.formula.length > 0 && (
+            <div className="ln-dd-formula">
+              {x.formula.map((f, i) => (
+                <div key={i} className="ln-dd-line">
+                  <span className="ln-dd-op">{i === 0 && f.op === "+" ? "" : f.op}</span>
+                  {f.key ? <button type="button" className="ln-dd-key" onClick={() => onOpen(f.key)}>{f.label}</button> : <span>{f.label}</span>}
+                  <b>{n2(f.amount)}</b>
+                </div>
+              ))}
+              <div className="ln-dd-line is-total"><span className="ln-dd-op">=</span><span>{x.title}</span><b>{n2(result)}</b></div>
+            </div>
+          )}
+          {x.columns.length > 0 && (
+            <>
+              <div className="ln-dd-bar">
+                <span className="hr-muted">{rows.length} of {x.rows.length} row(s){x.total !== null && <> · total <b>{n2(x.total)}</b></>}</span>
+                <input className="input ln-search" type="search" placeholder="Search ref #, name…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+              </div>
+              <div className="ln-dd-table">
+                <table className="table">
+                  <thead><tr>{x.columns.map((c) => <th key={c.key} className={num(c) ? "n" : ""}>{c.label}</th>)}</tr></thead>
+                  <tbody>
+                    {rows.map((r, i) => (
+                      <tr key={i}>{x.columns.map((c) => <td key={c.key} className={num(c) ? "n" : ""}>{c.key === x.total_key ? <b>{cell(c, r)}</b> : cell(c, r)}</td>)}</tr>
+                    ))}
+                    {rows.length === 0 && <tr><td colSpan={x.columns.length} className="c hr-muted">None</td></tr>}
+                  </tbody>
+                  <tfoot>
+                    <tr>{x.columns.map((c, i) => <td key={c.key} className={num(c) ? "n" : ""}>
+                      {i === 0 ? <b>Total{q && " (search)"}</b> : num(c) ? <b>{c.type === "int" ? sum(c.key) : n2(sum(c.key))}</b> : ""}</td>)}</tr>
+                  </tfoot>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {pdf && (
+        <Modal title={x ? `${x.title} · PDF` : "PDF"} onClose={closePdf} size="xxlg"
+          footer={<><button className="btn" onClick={closePdf}>Close</button><button className="btn btn-primary" onClick={savePdf}>Download PDF</button></>}>
+          <iframe src={pdf.url} title={pdf.name} style={{ width: "100%", height: "calc(100vh - 220px)", minHeight: 420, border: 0 }} />
+        </Modal>
+      )}
+    </Modal>
   );
 }
 
@@ -859,7 +963,14 @@ function InvestmentView({ id, notify, onClose, onChanged }) {
 /* =====================================================================
    LOANS
    ===================================================================== */
-function Loans({ notify, lk, refresh, tick }) {
+/* Loans: "Per loan" (one row per loan) or "Per borrower" (one row per borrower, all his loans summed · click → his loans in tabs) */
+function Loans(props) {
+  const [view, setView] = useState("loan");
+  const sw = <Chips label="View" value={view} onChange={setView} options={[["loan", "Per loan"], ["borrower", "Per borrower"]]} />;
+  return view === "borrower" ? <Borrowers {...props} viewSwitch={sw} /> : <LoanList {...props} viewSwitch={sw} />;
+}
+
+function LoanList({ notify, lk, refresh, tick, viewSwitch }) {
   const [status, setStatus] = useState("");
   const [modal, setModal] = useState(null);
   const [q, setQ] = useState("");
@@ -871,9 +982,11 @@ function Loans({ notify, lk, refresh, tick }) {
   return (
     <section className="card hr-section">
       <SectionBar>
+        {viewSwitch}
         <Chips label="Status" value={status} onChange={setStatus} tones
           options={[["", "All"], ["pending", "Pending"], ["approved", "Approved"], ["released", "Released"], ["paid", "Paid"], ["rejected", "Rejected"], ["cancelled", "Cancelled"]]} />
         <input className="input ln-search" type="search" placeholder="Search LN #, borrower, ID…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search loans" />
+        <PrintButtons notify={notify} name={`LOANS-${todayPH()}`} url={`/print/lending-loans?${listQs({ view: "loan", status, q: q.trim(), sort: sort.key, dir: sort.dir })}`} />
         <button type="button" className="btn btn-primary btn-sm" onClick={() => setModal({ type: "apply" })}>New loan</button>
       </SectionBar>
       <DataTable loading={pg.loading} rows={pg.rows} empty={q ? "No loan matches the search." : undefined} onRow={(r) => setModal({ type: "view", id: r.id })} /* totals={["principal", "total_payable", "total_paid", "balance"]}  per page → all loans below */
@@ -889,6 +1002,7 @@ function Loans({ notify, lk, refresh, tick }) {
           { key: "balance", label: head("balance", "Balance", true), cls: "n", money: true },
           { key: "deduction_mode", label: head("deduction_mode", "Pay by"), render: (r) => (r.deduction_mode === "payroll" ? "Payroll" : "Manual") },
           { key: "status", label: head("status", "Status"), render: (r) => <LoanStatus status={r.status} /> },
+          { key: "print", label: "", cls: "n", render: (r) => <PrintButtons small notify={notify} name={`LOAN-${r.reference_no}`} url={`/print/loan/${r.id}`} /> },
         ]} />
       {pg.data?.totals && (
         <AllTotals count={pg.pager.total} label="loan(s)" items={[
@@ -901,6 +1015,144 @@ function Loans({ notify, lk, refresh, tick }) {
     </section>
   );
 }
+
+/* one row per borrower: all his loans summed (server: GET /lending/borrowers) */
+function Borrowers({ notify, lk, refresh, tick, viewSwitch }) {
+  const [status, setStatus] = useState("");
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState({ key: "balance", dir: "desc" });
+  const [open, setOpen] = useState(null);          // borrower row
+  const [apply, setApply] = useState(false);
+  const pg = useServerPage("/lending/borrowers", { status, q, sort: sort.key, dir: sort.dir }, tick);
+  const head = (key, label, right) => <SortHead k={key} label={label} sort={sort} setSort={setSort} right={right} />;
+  const t = pg.data?.totals;
+  return (
+    <section className="card hr-section">
+      <SectionBar>
+        {viewSwitch}
+        <Chips label="Status" value={status} onChange={setStatus} tones
+          options={[["", "All"], ["pending", "Pending"], ["approved", "Approved"], ["released", "Released"], ["paid", "Paid"], ["rejected", "Rejected"], ["cancelled", "Cancelled"]]} />
+        <input className="input ln-search" type="search" placeholder="Search borrower, ID, LN #…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search borrowers" />
+        <PrintButtons notify={notify} name={`LOANS-PER-BORROWER-${todayPH()}`} url={`/print/lending-loans?${listQs({ view: "borrower", status, q: q.trim(), sort: sort.key, dir: sort.dir })}`} />
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => setApply(true)}>New loan</button>
+      </SectionBar>
+      <DataTable loading={pg.loading} rows={pg.rows} empty={q ? "No borrower matches the search." : "No loan."} onRow={(r) => setOpen(r)}
+        cols={[
+          { key: "name", label: head("name", "Borrower"), render: (r) => <><b>{r.name}</b><span className="hr-sub">{[r.code, r.member_type === "employee" ? "Employee" : "Outside"].filter(Boolean).join(" · ")}</span></> },
+          { key: "loans", label: head("loans", "Loans", true), cls: "n", render: (r) => <><b>{Number(r.loans)}</b>{Number(r.open_loans) > 0 && <span className="hr-sub">{Number(r.open_loans)} open</span>}</> },
+          { key: "refs", label: "Loan #", cls: "wrap", render: (r) => <span className="ln-refs">{r.refs}</span> },
+          { key: "last_released", label: head("last_released", "Last released"), render: (r) => (r.last_released ? fmtDate(r.last_released) : "—") },
+          { key: "principal", label: head("principal", "Principal", true), cls: "n", money: true },
+          { key: "total_payable", label: head("total_payable", "Payable", true), cls: "n", money: true },
+          { key: "total_paid", label: head("total_paid", "Paid", true), cls: "n", money: true },
+          { key: "balance", label: head("balance", "Balance", true), cls: "n", render: (r) => <b>{n2(r.balance)}</b> },
+          { key: "print", label: "", cls: "n", render: (r) => <PrintButtons small notify={notify} name={`BORROWER-${String(r.name).replace(/[^A-Za-z0-9]+/g, "_")}`} url={`/print/lending-borrower/${r.id}`} /> },
+        ]} />
+      {t && (
+        <AllTotals count={pg.pager.total} label={`borrower(s) · ${Number(t.loans)} loan(s)`} items={[
+          ["Principal", t.principal], ["Payable", t.total_payable], ["Paid", t.total_paid], ["Balance", t.balance],
+        ]} />
+      )}
+      <Pager {...pg.pager} label="borrower(s)" />
+      {open && <BorrowerView row={open} notify={notify} onClose={() => setOpen(null)} onChanged={refresh} />}
+      {apply && <LoanApply lk={lk} onClose={() => setApply(false)} onDone={(msg) => { notify(msg); setApply(false); refresh(); }} onFail={fail(notify)} />}
+    </section>
+  );
+}
+
+/* a borrower's loans in tabs: "All loans" (summed) + one tab per loan (the same loan screen: schedule, payments, pay, print) */
+function BorrowerView({ row, notify, onClose, onChanged }) {
+  const [loans, setLoans] = useState(null);
+  const [tab, setTab] = useState("all");
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    api.get(`/lending/loans?member_id=${row.id}`).then((r) => setLoans(Array.isArray(r) ? r : r.rows || [])).catch(() => setLoans([]));
+  }, [row.id, tick]);
+  const changed = () => { setTick((x) => x + 1); onChanged(); };
+  const sum = (k) => (loans || []).reduce((t, l) => t + Number(l[k] || 0), 0);
+  const tabs = [["all", `All loans (${loans ? loans.length : "…"})`], ...(loans || []).map((l) => [String(l.id), l.reference_no])];
+  return (
+    <Modal title={`Borrower · ${row.name}${row.code ? ` · ${row.code}` : ""}`} onClose={onClose} size="xxlg"
+      footer={<>
+        <PrintButtons notify={notify} name={`BORROWER-${String(row.name).replace(/[^A-Za-z0-9]+/g, "_")}`} url={`/print/lending-borrower/${row.id}`} />
+        <button className="btn btn-primary" onClick={onClose}>Close</button>
+      </>}>
+      <div className="ln-bv">
+        <div className="ln-bv-tabs" role="tablist">
+          {tabs.map(([v, l]) => {
+            const loan = (loans || []).find((x) => String(x.id) === v);
+            return (
+              <button key={v} type="button" role="tab" aria-selected={tab === v} className={tab === v ? "is-on" : ""} onClick={() => setTab(v)}>
+                {l}{loan && <i className={`ln-bv-dot is-${loan.status}`} title={loan.status} />}
+              </button>
+            );
+          })}
+        </div>
+        {loans === null && <p className="hr-muted">Loading…</p>}
+        {loans && tab === "all" && (
+          <>
+            <div className="ln-tiles">
+              <div><small>Loans</small><b>{loans.length}</b><span>{loans.filter((l) => l.status === "released").length} open</span></div>
+              <div><small>Principal</small><b>{n2(sum("principal"))}</b></div>
+              <div><small>Paid</small><b>{n2(sum("total_paid"))}</b><span>of {n2(sum("total_payable"))} payable</span></div>
+              <div><small>Balance</small><b>{n2(sum("balance"))}</b></div>
+            </div>
+            <DataTable rows={loans} totals={["principal", "total_payable", "total_paid", "balance"]} onRow={(l) => setTab(String(l.id))} cols={[
+              { key: "reference_no", label: "Loan #", render: (l) => <><b>{l.reference_no}</b><span className="hr-sub">{l.date_released ? fmtDate(l.date_released) : "not released"}</span></> },
+              { key: "rate", label: "Interest", render: rateText },
+              { key: "term", label: "Term", render: termText },
+              { key: "principal", label: "Principal", cls: "n", money: true },
+              { key: "total_payable", label: "Payable", cls: "n", money: true },
+              { key: "amount_per_due", label: "Per due", cls: "n", money: true },
+              { key: "total_paid", label: "Paid", cls: "n", money: true },
+              { key: "balance", label: "Balance", cls: "n", money: true },
+              { key: "deduction_mode", label: "Pay by", render: (l) => (l.deduction_mode === "payroll" ? "Payroll" : "Manual") },
+              { key: "status", label: "Status", render: (l) => <LoanStatus status={l.status} /> },
+            ]} />
+          </>
+        )}
+        {loans && tab !== "all" && <LoanView key={tab} id={Number(tab)} notify={notify} onClose={onClose} onChanged={changed} embedded />}
+      </div>
+    </Modal>
+  );
+}
+
+/** Print / PDF + Excel buttons for any /print/... url (made on the server) · the PDF opens in a popup · small = in a table row */
+function PrintButtons({ url, name, notify, small = false }) {
+  const [busy, setBusy] = useState("");
+  const [pdf, setPdf] = useState(null);
+  const go = async (fmt, e) => {
+    e?.stopPropagation();
+    setBusy(fmt);
+    try {
+      const blob = await apiBlob(`${url}${url.includes("?") ? "&" : "?"}format=${fmt}`);
+      const file = `${name}.${fmt}`;
+      if (fmt === "pdf") setPdf({ url: URL.createObjectURL(new Blob([blob], { type: "application/pdf" })), name: file });
+      else {
+        const u = URL.createObjectURL(blob);
+        const a = document.createElement("a"); a.href = u; a.download = file; a.click();
+        setTimeout(() => URL.revokeObjectURL(u), 2000);
+      }
+    } catch (x) { notify(x.message || "Couldn't make the file.", "error"); }
+    finally { setBusy(""); }
+  };
+  const closePdf = () => { if (pdf) URL.revokeObjectURL(pdf.url); setPdf(null); };
+  const savePdf = () => { const a = document.createElement("a"); a.href = pdf.url; a.download = pdf.name; a.click(); };
+  const cls = `btn btn-sm${small ? " ln-print-sm" : ""}`;
+  return (
+    <span className="ln-print" onClick={(e) => e.stopPropagation()}>
+      <button type="button" className={cls} disabled={!!busy} onClick={(e) => go("pdf", e)} title="Print / PDF">{busy === "pdf" ? "…" : small ? "PDF" : "Print / PDF"}</button>
+      <button type="button" className={cls} disabled={!!busy} onClick={(e) => go("xlsx", e)} title="Excel">{busy === "xlsx" ? "…" : "Excel"}</button>
+      {pdf && (
+        <Modal title={pdf.name} onClose={closePdf} size="xxlg"
+          footer={<><button className="btn" onClick={closePdf}>Close</button><button className="btn btn-primary" onClick={savePdf}>Download PDF</button></>}>
+          <iframe src={pdf.url} title={pdf.name} style={{ width: "100%", height: "calc(100vh - 220px)", minHeight: 420, border: 0 }} />
+        </Modal>
+      )}
+    </span>
+  );
+}
+const listQs = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== "" && v !== null && v !== undefined)).toString();
 
 /** loan status pill — same colors as the status filter */
 const LoanStatus = ({ status }) => <span className={`ln-lst is-${status}`}>{String(status || "").replace(/^\w/, (c) => c.toUpperCase())}</span>;
@@ -1065,7 +1317,7 @@ function Schedule({ rows }) {
   );
 }
 
-function LoanView({ id, notify, onClose, onChanged }) {
+function LoanView({ id, notify, onClose, onChanged, embedded = false }) {
   const [loan, setLoan] = useState(null);
   const [pay, setPay] = useState({ amount: "", date: todayPH(), or_number: "", remarks: "" });
   const [releaseDate, setReleaseDate] = useState(todayPH());
@@ -1097,12 +1349,24 @@ function LoanView({ id, notify, onClose, onChanged }) {
   const dues = loan?.schedules || [];
   const nextDue = dues.find((d) => d.status !== "paid");
 
-  return (
+  // a plain function (not a component): the loan screen isn't rebuilt on every key typed
+  const wrap = (children) => (embedded ? (
+    <div className="ln-embed">
+      <div className="ln-embed-bar">
+        <b>{loan ? `Loan ${loan.reference_no}` : "Loan"}</b>
+        {loan && <button className="btn btn-sm" onClick={openPdf} disabled={printing}>{printing ? "Making PDF…" : "Print / PDF"}</button>}
+      </div>
+      {children}
+    </div>
+  ) : (
     <Modal title={loan ? `Loan ${loan.reference_no}` : "Loan"} onClose={onClose} size="lg"
       footer={<>
         {loan && <button className="btn" onClick={openPdf} disabled={printing}>{printing ? "Making PDF…" : "Print / PDF"}</button>}
         <button className="btn" onClick={onClose}>Close</button>
-      </>}>
+      </>}>{children}</Modal>
+  ));
+  return wrap(
+    <>
       {loan === null && <p className="hr-muted">Loading…</p>}
       {loan === false && <p className="hr-muted">Couldn't load this loan.</p>}
       {loan && (
@@ -1220,7 +1484,7 @@ function LoanView({ id, notify, onClose, onChanged }) {
           <iframe src={pdf.url} title={pdf.name} style={{ width: "100%", height: "calc(100vh - 220px)", minHeight: 420, border: 0 }} />
         </Modal>
       )}
-    </Modal>
+    </>
   );
 }
 
