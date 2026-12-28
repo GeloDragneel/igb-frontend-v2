@@ -287,6 +287,61 @@ function RunDetail({ id, notify, onChanged, picker }) {
 /* benefit switches on the payslip: only the ones this cut-off deducts */
 const SKIPS = [["skip_sss", "SSS", "sss_share"], ["skip_philhealth", "PhilHealth", "philhealth_share"], ["skip_pagibig", "Pag-IBIG", "pagibig_share"]];
 const shareOfRun = (run, key) => Number(run?.[key] ?? (run?.deduct_contributions ? 1 : 0));
+/* choose the SSS / PhilHealth bracket (or the Pag-IBIG amount) of ONE employee in this payroll · Automatic = the bracket of his gross */
+function BracketPick({ kind, skip, saving, onClose, onSave }) {
+  const isHdmf = kind === "HDMF";
+  const type = kind === "SSS" ? "sss" : "phic";
+  const field = kind === "SSS" ? "sss_bracket_id" : kind === "PHIC" ? "phic_bracket_id" : "pagibig_ee";
+  const [rows, setRows] = useState(isHdmf ? [] : null);
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState(skip[field] ?? null);
+  const [amt, setAmt] = useState(skip.pagibig_ee ?? "");
+  useEffect(() => { if (!isHdmf) api.get(`/hr/brackets/${type}`).then((r) => setRows((r || []).filter((b) => b.is_active !== false && b.is_active !== 0))).catch(() => setRows([])); }, [isHdmf, type]);
+  const shown = (rows || []).filter((b) => !q.trim() || [b.bracket_code, b.range_from, b.range_to, b.mo_sal_credit].some((v) => String(v ?? "").toLowerCase().includes(q.trim().toLowerCase())));
+  const ee = (b) => (kind === "SSS" ? b.ee : b.ps);
+  const er = (b) => (kind === "SSS" ? Number(b.er || 0) + Number(b.ec || 0) : b.es);
+  const title = { SSS: "SSS bracket", PHIC: "PhilHealth bracket", HDMF: "Pag-IBIG amount" }[kind];
+  return (
+    <Modal title={`${title} · this employee in this payroll`} onClose={onClose} size={isHdmf ? undefined : "lg"}
+      footer={<>
+        <button className="btn" onClick={() => onSave({ [field]: null })} disabled={saving} title="Back to the bracket of his gross">Automatic</button>
+        <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn btn-primary" disabled={saving || (isHdmf ? amt === "" || Number(amt) < 0 : !sel)}
+          onClick={() => onSave({ [field]: isHdmf ? Number(amt) : Number(sel) })}>{saving ? "Saving…" : "Save & recompute"}</button>
+      </>}>
+      {isHdmf ? (
+        <div className="hr-form">
+          <Field label="Employee share (monthly)" hint="× the share this cut-off deducts (half / whole)">
+            <input type="number" min="0" step="0.01" className="input" value={amt} onChange={(e) => setAmt(e.target.value)} autoFocus />
+          </Field>
+        </div>
+      ) : (
+        <>
+          <input className="input" type="search" placeholder="Search bracket, salary…" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 10 }} />
+          {rows === null ? <p className="hr-muted">Loading…</p> : (
+            <div className="hr-bracket-pick">
+              <table className="table">
+                <thead><tr><th>Bracket</th><th className="n">Salary from</th><th className="n">to</th><th className="n">MSC</th><th className="n">Employee</th><th className="n">Employer</th></tr></thead>
+                <tbody>
+                  {shown.map((b) => (
+                    <tr key={b.id} className={Number(sel) === Number(b.id) ? "is-on" : ""} onClick={() => setSel(b.id)}>
+                      <td><label className="hr-check"><input type="radio" name="bracket" checked={Number(sel) === Number(b.id)} onChange={() => setSel(b.id)} /> <b>{b.bracket_code}</b></label></td>
+                      <td className="n">{n2(b.range_from)}</td><td className="n">{b.range_to != null ? n2(b.range_to) : "and up"}</td>
+                      <td className="n">{n2(b.mo_sal_credit)}</td><td className="n"><b>{n2(ee(b))}</b></td><td className="n">{n2(er(b))}</td>
+                    </tr>
+                  ))}
+                  {shown.length === 0 && <tr><td colSpan={6} className="c hr-muted">No bracket.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+      <p className="hr-hint">Only this employee in this payroll. The amount is × the share this cut-off deducts (half / whole). Automatic = the bracket of his gross pay.</p>
+    </Modal>
+  );
+}
+
 /** "10 days × 575.08" · "2 h × 89.84" · "35 min" */
 const qtyText = (l) => {
   const q = Number(l.quantity);
@@ -322,15 +377,20 @@ function Payslip({ id, run, exclusions, canEdit, notify, onSaved, onClose }) {
   useEffect(() => {
     if (!s) return;
     const x = exclusions[s.employee_id] || {};
-    setSkip({ ...Object.fromEntries(SKIPS.map(([k]) => [k, !!x[k]])), skip_tax: !!Number(x.skip_tax || 0), skip_loan_ids: (x.skip_loan_ids || []).map(Number) });
+    setSkip({
+      ...Object.fromEntries(SKIPS.map(([k]) => [k, !!x[k]])), skip_tax: !!Number(x.skip_tax || 0), skip_loan_ids: (x.skip_loan_ids || []).map(Number),
+      // bracket chosen on the payslip (null = automatic by the gross)
+      sss_bracket_id: x.sss_bracket_id ?? null, phic_bracket_id: x.phic_bracket_id ?? null, pagibig_ee: x.pagibig_ee ?? null,
+    });
   }, [s, exclusions]);
   const benefits = SKIPS.filter(([, , share]) => shareOfRun(run, share) > 0);
   const loans = s?.loan_dues || [];
   const toggleLoan = (id, on) => setSkip((p) => ({ ...p, skip_loan_ids: on ? p.skip_loan_ids.filter((x) => x !== id) : [...p.skip_loan_ids, id] }));
-  const saveSkip = () => {
+  const [pickFor, setPickFor] = useState(null);   // "SSS" | "PHIC" | "HDMF" → choose its bracket / amount
+  const saveSkip = (extra = {}) => {
     setSaving(true);
-    api.post(`/hr/payroll/${run.id}/exclusions`, { employee_id: s.employee_id, ...skip, skip_loans: false })
-      .then((r) => { notify(r.message); onSaved(); })
+    return api.post(`/hr/payroll/${run.id}/exclusions`, { employee_id: s.employee_id, ...skip, ...extra, skip_loans: false })
+      .then((r) => { notify(r.message); setPickFor(null); onSaved(); })
       .catch((e) => notify(e.message || "Couldn't save.", "error"))
       .finally(() => setSaving(false));
   };
@@ -380,7 +440,14 @@ function Payslip({ id, run, exclusions, canEdit, notify, onSaved, onClose }) {
                   {/* same kind of line (Overtime, Premium, Regular holiday …) → ONE line with the total · click it for the breakdown */}
                   {groupLines(lines(kind)).map((g) => (g.items.length === 1 ? (
                     <li key={g.items[0].id}>
-                      <span>{g.items[0].description}{g.items[0].quantity != null && (kind === "earning" || LESS_GROSS.includes(g.items[0].code)) ? <small className="hr-sub">{qtyText(g.items[0])}</small> : null}</span>
+                      {/* SSS / PhilHealth / Pag-IBIG: click → choose the bracket for this employee in this payroll */}
+                      {canEdit && skip && ["SSS", "PHIC", "HDMF"].includes(g.items[0].code) ? (
+                        <button type="button" className="hr-slip-pick" onClick={() => setPickFor(g.items[0].code)} title="Change the bracket">
+                          {g.items[0].description}
+                          {(g.items[0].code === "SSS" && skip.sss_bracket_id) || (g.items[0].code === "PHIC" && skip.phic_bracket_id) || (g.items[0].code === "HDMF" && skip.pagibig_ee != null)
+                            ? <small className="hr-sub">chosen · click to change</small> : <small className="hr-sub">click to change the bracket</small>}
+                        </button>
+                      ) : <span>{g.items[0].description}{g.items[0].quantity != null && (kind === "earning" || LESS_GROSS.includes(g.items[0].code)) ? <small className="hr-sub">{qtyText(g.items[0])}</small> : null}</span>}
                       <b>{n2(g.items[0].amount)}</b>
                     </li>
                   ) : (
@@ -439,9 +506,13 @@ function Payslip({ id, run, exclusions, canEdit, notify, onSaved, onClose }) {
                   </label>
                 ))}
               </div>
-              <button type="button" className="btn btn-sm btn-primary" onClick={saveSkip} disabled={saving}>{saving ? "Saving…" : "Save & recompute"}</button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => saveSkip()} disabled={saving}>{saving ? "Saving…" : "Save & recompute"}</button>
               <span className="hr-hint">Untick to not deduct it in {run.code}. Everyone else keeps the cut-off setting.</span>
             </fieldset>
+          )}
+
+          {pickFor && skip && (
+            <BracketPick kind={pickFor} skip={skip} saving={saving} onClose={() => setPickFor(null)} onSave={(extra) => saveSkip(extra)} />
           )}
 
           {/* net pay */}

@@ -72,3 +72,63 @@
     padding-top: 12px;
     border-top: 1px solid #e2e8f0;
 }
+
+/* payslip: SSS / PhilHealth / Pag-IBIG line → choose the bracket */
+.hr-slip-pick {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: #1d4ed8;
+    text-align: left;
+    cursor: pointer;
+}
+
+.hr-slip-pick:hover {
+    text-decoration: underline;
+}
+
+.hr-bracket-pick {
+    max-height: 55vh;
+    overflow: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+}
+
+.hr-bracket-pick table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0;
+}
+
+.hr-bracket-pick th {
+    position: sticky;
+    top: 0;
+    background: #f1f5f9;
+    font-size: 12px;
+    text-transform: uppercase;
+    padding: 8px 10px;
+}
+
+.hr-bracket-pick td {
+    padding: 6px 10px;
+    border-top: 1px solid #f1f5f9;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.hr-bracket-pick .n {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.hr-bracket-pick tr:hover td {
+    background: #f8fafc;
+}
+
+.hr-bracket-pick tr.is-on td {
+    background: #dbeafe;
+}
