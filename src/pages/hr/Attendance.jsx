@@ -193,6 +193,7 @@ function EntryModal({ row, onClose, onDone, onFail }) {
 
   const save = () => {
     const body = { employee_id: Number(f.employee_id), work_date: f.work_date, remarks: f.remarks || null };
+    if (editing) body.id = row.id;                       // editing: the saved day (its date can be changed)
     PUNCHES.forEach(([k]) => { body[k] = p[k] ? `${p[k].date} ${p[k].time}:00` : null; });
     if (f.status) body.status = f.status;
     setSaving(true);
@@ -208,7 +209,9 @@ function EntryModal({ row, onClose, onDone, onFail }) {
           {editing
             ? <Field label="Employee"><input className="input" value={name(row)} disabled /></Field>
             : <div className="hr-field"><span className="field-label">Employee</span><EmployeeSelect value={f.employee_id} onChange={(v) => set("employee_id", v)} /></div>}
-          <Field label="Work date" hint="The date the shift starts"><input type="date" className="input" value={f.work_date} onChange={set("work_date")} disabled={editing} /></Field>
+          <Field label="Work date" hint={editing && f.work_date !== String(row.work_date).slice(0, 10) ? `Moves this day from ${fmtDate(row.work_date)}` : "The date the shift starts"}>
+            <input type="date" className="input" value={f.work_date} onChange={set("work_date")} disabled={locked} />
+          </Field>
         </div>
 
         <fieldset className="hr-entry-times">
