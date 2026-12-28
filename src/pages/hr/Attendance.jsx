@@ -135,7 +135,7 @@ export default function Attendance() {
 const name = (r) => (r.employee ? `${r.employee.last_name}, ${r.employee.first_name}` : "—");
 
 /* manual entry / correction — type the times only; the date comes from the work date (+1 day after midnight) */
-const STATUSES = [["", "Auto (from the times)"], ["on_leave", "On leave"], ["absent", "Absent"]];
+const STATUSES = [["", "Auto (from the times)"], ["half_day", "Half day"], ["on_leave", "On leave"], ["absent", "Absent"]];
 
 // "HH:MM" of a saved punch, Philippine time ("2026-10-07 08:00:00" or an ISO string with a zone)
 const hhmm = (v) => {
@@ -172,7 +172,7 @@ function EntryModal({ row, onClose, onDone, onFail }) {
   const [f, set] = useForm({
     employee_id: row.employee_id ? String(row.employee_id) : "", work_date: row.work_date ? String(row.work_date).slice(0, 10) : todayPH(),
     time_in: hhmm(row.time_in), break_in: hhmm(row.break_in), break_out: hhmm(row.break_out), time_out: hhmm(row.time_out),
-    status: row.status === "on_leave" ? "on_leave" : "", remarks: row.remarks || "",
+    status: ["on_leave", "half_day"].includes(row.status) ? row.status : "", remarks: row.remarks || "",
   });
   const [saving, setSaving] = useState(false);
   const locked = !!row.payroll_run_id;
@@ -224,7 +224,7 @@ function EntryModal({ row, onClose, onDone, onFail }) {
         </fieldset>
 
         <div className="hr-entry-row is-bottom">
-          <Field label="Status" hint="Only when there is no time in / out">
+          <Field label="Status" hint={f.status === "half_day" ? "Paid half a day · no late / undertime that day" : "On leave / Absent: only when there is no time in / out"}>
             <select className="input" value={f.status} onChange={set("status")} disabled={locked}>
               {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
