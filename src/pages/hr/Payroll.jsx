@@ -418,34 +418,31 @@ function Payslip({ id, run, exclusions, canEdit, notify, onSaved, onClose }) {
 
           {/* deduct switches (before approval) */}
           {canEdit && skip && (
-            // withholding tax: shown when there is tax, or when it was unticked
-            benefits.length > 0 || loans.length > 0 || Number(s.withholding_tax) > 0 || skip.skip_tax) && (
-              <fieldset className="hr-entry-times hr-slip-skip">
-                <legend>Deduct in this payroll · this employee only</legend>
-                <div className="hr-slip-checks">
-                  {benefits.map(([k, l, share]) => (
-                    <label key={k} className="hr-check">
-                      <input type="checkbox" checked={!skip[k]} onChange={(e) => setSkip((p) => ({ ...p, [k]: !e.target.checked }))} />
-                      {l}{shareOfRun(run, share) < 1 ? " (half)" : ""} · {n2(s.benefit_amounts?.[share])}
-                    </label>
-                  ))}
-                  {(Number(s.withholding_tax) > 0 || skip.skip_tax) && (
-                    <label className="hr-check">
-                      <input type="checkbox" checked={!skip.skip_tax} onChange={(e) => setSkip((p) => ({ ...p, skip_tax: !e.target.checked }))} />
-                      Withholding tax{Number(s.withholding_tax) > 0 ? ` · ${n2(s.withholding_tax)}` : " · not deducted"}
-                    </label>
-                  )}
-                  {loans.map((d) => (
-                    <label key={d.loan_id} className="hr-check">
-                      <input type="checkbox" checked={!skip.skip_loan_ids.includes(Number(d.loan_id))} onChange={(e) => toggleLoan(Number(d.loan_id), e.target.checked)} />
-                      Loan {d.reference_no} · {n2(d.amount)}
-                    </label>
-                  ))}
-                </div>
-                <button type="button" className="btn btn-sm btn-primary" onClick={saveSkip} disabled={saving}>{saving ? "Saving…" : "Save & recompute"}</button>
-                <span className="hr-hint">Untick to not deduct it in {run.code}. Everyone else keeps the cut-off setting.</span>
-              </fieldset>
-            )}
+            <fieldset className="hr-entry-times hr-slip-skip">
+              <legend>Deduct in this payroll · this employee only</legend>
+              <div className="hr-slip-checks">
+                {benefits.map(([k, l, share]) => (
+                  <label key={k} className="hr-check">
+                    <input type="checkbox" checked={!skip[k]} onChange={(e) => setSkip((p) => ({ ...p, [k]: !e.target.checked }))} />
+                    {l}{shareOfRun(run, share) < 1 ? " (half)" : ""} · {n2(s.benefit_amounts?.[share])}
+                  </label>
+                ))}
+                {/* withholding tax: always here (ticking it back must not make it disappear) */}
+                <label className="hr-check">
+                  <input type="checkbox" checked={!skip.skip_tax} onChange={(e) => setSkip((p) => ({ ...p, skip_tax: !e.target.checked }))} />
+                  Withholding tax{Number(s.withholding_tax) > 0 ? ` · ${n2(s.withholding_tax)}` : skip.skip_tax ? " · not deducted" : " · deducted after Save & recompute"}
+                </label>
+                {loans.map((d) => (
+                  <label key={d.loan_id} className="hr-check">
+                    <input type="checkbox" checked={!skip.skip_loan_ids.includes(Number(d.loan_id))} onChange={(e) => toggleLoan(Number(d.loan_id), e.target.checked)} />
+                    Loan {d.reference_no} · {n2(d.amount)}
+                  </label>
+                ))}
+              </div>
+              <button type="button" className="btn btn-sm btn-primary" onClick={saveSkip} disabled={saving}>{saving ? "Saving…" : "Save & recompute"}</button>
+              <span className="hr-hint">Untick to not deduct it in {run.code}. Everyone else keeps the cut-off setting.</span>
+            </fieldset>
+          )}
 
           {/* net pay */}
           <div className="hr-slip-net">
