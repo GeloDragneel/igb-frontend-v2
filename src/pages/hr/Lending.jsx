@@ -1302,7 +1302,7 @@ function LoanApply({ lk, onClose, onDone, onFail }) {
   );
 }
 
-function Schedule({ rows }) {
+function Schedule({ rows, onPay }) {
   return (
     <DataTable rows={rows} rowKey="due_no" totals={["principal_due", "interest_due", "amount_due", "amount_paid"]} cols={[
       { key: "due_no", label: "#", cls: "c" },
@@ -1315,7 +1315,42 @@ function Schedule({ rows }) {
         { key: "amount_paid", label: "Paid", cls: "n", money: true },
         { key: "status", label: "Status", render: (s) => <Badge status={s.status} /> },
       ] : []),
+      // per due: Pay (released loan · due not fully paid)
+      ...(onPay ? [{
+        key: "pay", label: "", cls: "n", render: (s) => (s.status !== "paid"
+          ? <button type="button" className="btn btn-sm btn-primary" onClick={(e) => { e.stopPropagation(); onPay(s); }}>Pay</button> : null)
+      }] : []),
     ]} />
+  );
+}
+
+/* pay ONE due: amount (default = what is left of it + its penalty), date, OR #, remarks → only this due is paid */
+function PayDue({ due, onClose, onSave, busy }) {
+  const left = Math.max(0, Math.round((Number(due.amount_due) - Number(due.amount_paid || 0)) * 100) / 100);
+  const pen = Math.max(0, Math.round((Number(due.penalty || 0) - Number(due.penalty_paid || 0)) * 100) / 100);
+  const owed = Math.round((left + pen) * 100) / 100;
+  const [f, setF] = useState({ amount: String(owed), date: todayPH(), or_number: "", remarks: "" });
+  const amt = Number(f.amount);
+  const ok = amt > 0 && amt <= owed + 0.004;
+  return (
+    <Modal title={`Pay due #${due.due_no} · ${fmtDate(due.due_date)}`} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn btn-primary" disabled={busy || !ok} onClick={() => onSave({ ...f, amount: amt, schedule_id: due.id })}>{busy ? "Saving…" : "Save payment"}</button></>}>
+      <div className="ln-co-sum">
+        <div><small>Amount due</small><b>{n2(due.amount_due)}</b></div>
+        <div><small>Already paid</small><b>{n2(due.amount_paid || 0)}</b></div>
+        {pen > 0 && <div><small>Penalty</small><b>{n2(pen)}</b></div>}
+        <div className="is-blue"><small>Left to pay</small><b>{n2(owed)}</b></div>
+      </div>
+      <div className="hr-form">
+        <Field label="Amount" hint={amt > owed + 0.004 ? `More than what is left (${n2(owed)})` : amt > 0 && amt < owed ? `Partial · ${n2(owed - amt)} still owed on this due` : ""}>
+          <input type="number" min="0.01" step="0.01" className="input" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
+        </Field>
+        <Field label="Date"><input type="date" className="input" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
+        <Field label="OR #"><input className="input" value={f.or_number} maxLength={50} onChange={(e) => setF({ ...f, or_number: e.target.value })} /></Field>
+        <Field label="Remarks" wide><input className="input" value={f.remarks} maxLength={255} onChange={(e) => setF({ ...f, remarks: e.target.value })} /></Field>
+      </div>
+    </Modal>
   );
 }
 
@@ -1327,6 +1362,7 @@ function LoanView({ id, notify, onClose, onChanged, embedded = false }) {
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState("schedule");
   const [editPay, setEditPay] = useState(null);   // payment being edited (wrong date / OR # / remarks)
+  const [payDue, setPayDue] = useState(null);     // the due being paid (per record)
   // Print / PDF: made on the server (GET /print/loan/{id}), shown here like the Purchase Order print
   const [pdf, setPdf] = useState(null);          // { url, name }
   const [printing, setPrinting] = useState(false);
@@ -1433,6 +1469,7 @@ function LoanView({ id, notify, onClose, onChanged, embedded = false }) {
               </div>
             </section>
           )}
+          {/* Record a payment (one amount for the oldest dues) — hidden: payments are now made PER DUE with "Pay" on each row of the schedule
           {loan.status === "released" && (
             <section className="ln-act">
               <header><b>Record a payment</b><span>{loan.deduction_mode === "payroll" ? "Dues are also deducted in payroll automatically." : "Paid over the counter."}</span></header>
@@ -1450,6 +1487,8 @@ function LoanView({ id, notify, onClose, onChanged, embedded = false }) {
             </section>
           )}
 
+          */}
+          {loan.status === "released" && <p className="ln-pay-hint">To record a payment, click <b>Pay</b> on the due in the schedule.</p>}
           {/* schedule / payments */}
           <div className="ln-lists">
             <div className="ln-seg" role="tablist">
@@ -1458,7 +1497,7 @@ function LoanView({ id, notify, onClose, onChanged, embedded = false }) {
             </div>
             {list === "schedule" && (dues.length === 0
               ? <p className="ln-none">The schedule is made when the money is released.</p>
-              : <Schedule rows={dues} />)}
+              : <Schedule rows={dues} onPay={loan.status === "released" ? setPayDue : null} />)}
             {list === "payments" && (!loan.payments?.length
               ? <p className="ln-none">No payment yet.</p>
               : (
@@ -1479,6 +1518,10 @@ function LoanView({ id, notify, onClose, onChanged, embedded = false }) {
               ))}
           </div>
         </div>
+      )}
+      {payDue && (
+        <PayDue due={payDue} busy={busy} onClose={() => setPayDue(null)}
+          onSave={(body) => run(api.post(`/lending/loans/${id}/payments`, body)).then((r) => { if (r) setPayDue(null); })} />
       )}
       {editPay && (
         <PaymentEdit row={editPay} onClose={() => setEditPay(null)}

@@ -102,3 +102,14 @@
     padding: 2px 8px;
     font-size: 12px;
 }
+
+/* loan screen: payments are made per due */
+.ln-pay-hint {
+    margin: 0;
+    padding: 10px 14px;
+    border: 1px dashed #93c5fd;
+    border-radius: 10px;
+    background: #eff6ff;
+    color: #1e3a8a;
+    font-size: 13px;
+}
