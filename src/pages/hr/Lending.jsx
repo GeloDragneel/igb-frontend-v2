@@ -1347,8 +1347,12 @@ function LoanView({ id, notify, onClose, onChanged, embedded = false }) {
 
   const total = Number(loan?.total_payable) || 0;
   const paid = Number(loan?.total_paid) || 0;
-  const interest = Math.max(0, total - (Number(loan?.principal) || 0));
   const dues = loan?.schedules || [];
+  // Interest card = the Interest column of the schedule (same as its Total row, the dashboard and the Excel)
+  //   no schedule yet (pending / approved) → payable − principal
+  const interest = dues.length
+    ? Math.round(dues.reduce((t, d) => t + Number(d.interest_due || 0), 0) * 100) / 100
+    : Math.max(0, total - (Number(loan?.principal) || 0));
   const nextDue = dues.find((d) => d.status !== "paid");
 
   // a plain function (not a component): the loan screen isn't rebuilt on every key typed
