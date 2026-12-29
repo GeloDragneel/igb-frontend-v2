@@ -172,7 +172,7 @@ function DashDetail({ k, onOpen, onClose }) {
                   <div><span>Principal</span><b>{n2(y.principal)}</b></div>
                   <div><span>Interest</span><b>{n2(y.interest)}</b></div>
                   <div className="is-total"><span>Total {y.year} receivable</span><b>{n2(y.total)}</b></div>
-                  <span className="ln-dd-year-go">View loans and months →</span>
+                  <span className="ln-dd-year-go">View borrowers →</span>
                 </button>
               ))}
             </div>
