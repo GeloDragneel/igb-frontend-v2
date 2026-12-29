@@ -191,3 +191,31 @@
 .ln-dd-year>div.is-total b {
     color: #b91c1c;
 }
+
+button.ln-dd-year {
+    display: block;
+    width: 100%;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+
+button.ln-dd-year:hover {
+    border-color: #2563eb;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, .12);
+    transform: translateY(-1px);
+}
+
+button.ln-dd-year:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
+.ln-dd-year-go {
+    display: block;
+    margin-top: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #2563eb;
+}
