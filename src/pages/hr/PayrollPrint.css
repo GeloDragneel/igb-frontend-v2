@@ -132,3 +132,8 @@
 .hr-bracket-pick tr.is-on td {
     background: #dbeafe;
 }
+
+/* Payroll → Employees: Company filter */
+.pr-company {
+    max-width: 260px;
+}

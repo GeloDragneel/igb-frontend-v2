@@ -136,10 +136,19 @@ function RunDetail({ id, notify, onChanged, picker }) {
   };
 
   const run = data?.run;
+  // Company filter (the employee's company / branch) · only the companies that are in this payroll
+  const [company, setCompany] = useState("");
+  const lkCo = useEmployeeLookups();
+  const companies = useMemo(() => {
+    const inRun = new Set((data?.items || []).map((i) => String(i.employee?.company_caid ?? "")));
+    const list = (lkCo?.companies || []).filter((c) => inRun.has(String(c.value)));
+    return inRun.has("") ? [...list, { value: "none", label: "(no company)" }] : list;
+  }, [data, lkCo]);
   const items = useMemo(() => {
     const term = q.trim().toLowerCase();
-    return (data?.items || []).filter((i) => !term || nameOf(i.employee).toLowerCase().includes(term));
-  }, [data, q]);
+    return (data?.items || []).filter((i) => (!term || nameOf(i.employee).toLowerCase().includes(term))
+      && (!company || (company === "none" ? !i.employee?.company_caid : String(i.employee?.company_caid) === company)));
+  }, [data, q, company]);
   const sum = (k) => items.reduce((s, i) => s + (Number(i[k]) || 0), 0);
   const allOn = items.length > 0 && items.every((i) => picked.has(i.id));
   const togglePick = (itemId, on) => setPicked((p) => { const n = new Set(p); on ? n.add(itemId) : n.delete(itemId); return n; });
@@ -234,6 +243,10 @@ function RunDetail({ id, notify, onChanged, picker }) {
             <button type="button" className="btn btn-sm btn-primary" disabled={!picked.size || !!printing} onClick={() => setAskEmail("dtr")}>{printing === "email-dtr" ? "Sending…" : "Email DTR"}</button>
             <button type="button" className="btn btn-sm btn-primary" disabled={!picked.size || !!printing} onClick={() => setAskEmail("payslip")}>{printing === "email-payslip" ? "Sending…" : "Email payslip"}</button>
           </div>
+          <select className="input pr-company" value={company} onChange={(e) => setCompany(e.target.value)} aria-label="Company">
+            <option value="">All companies</option>
+            {companies.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
           <input className="input" type="search" placeholder="Search employee…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search employee" />
         </header>
         <div ref={listRef} className="pr-list">
