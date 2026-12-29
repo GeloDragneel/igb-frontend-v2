@@ -219,3 +219,7 @@ button.ln-dd-year:focus-visible {
     font-weight: 600;
     color: #2563eb;
 }
+
+.ln-dd-back {
+    margin-right: auto;
+}

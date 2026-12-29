@@ -72,12 +72,13 @@ function Dashboard({ tick }) {
   useEffect(() => { setD(null); setErr(""); api.get("/lending/dashboard").then(setD).catch((e) => { setErr(e?.message || ""); setD(false); }); }, [tick]);
   if (d === false) return <div className="ln-dash-empty">Couldn't load the dashboard.{err && <><br /><small>{err}</small></>}</div>;
   const [detail, setDetail] = useState(null);          // dashboard key whose breakdown is open
+  const [back, setBack] = useState([]);                // popups opened before it (← Back)
   const v = (k) => (d ? n2(d[k]) : "…");
   // every amount is clickable → popup with what makes it up (same divs / styles as before, just clickable)
   const click = (key, label) => ({
     role: "button", tabIndex: 0, title: `Show what makes up ${label}`,
-    onClick: () => d && setDetail(key),
-    onKeyDown: (e) => { if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setDetail(key); } },
+    onClick: () => { if (d) { setBack([]); setDetail(key); } },
+    onKeyDown: (e) => { if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setBack([]); setDetail(key); } },
   });
   const Tile = ({ label, k, tone, subs = [] }) => (
     <div className={`ln-dash-tile ${tone || ""}`}>
@@ -99,13 +100,15 @@ function Dashboard({ tick }) {
         <Tile label="Total Receivable" k="total_receivable" tone="is-red" subs={[["Outstanding Principal", "outstanding_principal"], ["Future Interest", "future_interest"]]} />
         <Tile label="Net Profit" k="net_profit" tone="is-purple" />
       </div>
-      {detail && <DashDetail k={detail} onOpen={setDetail} onClose={() => setDetail(null)} />}
+      {detail && <DashDetail k={detail} onOpen={(k) => { setBack((b) => [...b, detail]); setDetail(k); }}
+        onBack={back.length ? () => { setDetail(back[back.length - 1]); setBack((b) => b.slice(0, -1)); } : null}
+        onClose={() => { setDetail(null); setBack([]); }} />}
     </div>
   );
 }
 
 /* popup of one dashboard amount: how it is computed + every investment / loan in it (all rows, total = the tile amount) */
-function DashDetail({ k, onOpen, onClose }) {
+function DashDetail({ k, onOpen, onBack, onClose }) {
   const notify = useToast();
   const [x, setX] = useState(null);
   // Print PDF / Excel: made on the server (GET /print/lending-dashboard/{key}), same rows as here (with the search)
@@ -143,6 +146,7 @@ function DashDetail({ k, onOpen, onClose }) {
   return (
     <Modal title={x ? `${x.title} · as of ${fmtDate(x.as_of)}` : "Loading…"} size="xlg" onClose={onClose}
       footer={<>
+        {onBack && <button className="btn ln-dd-back" onClick={onBack}>← Back</button>}
         <button className="btn" onClick={() => print("pdf")} disabled={!x || !!busy}>{busy === "pdf" ? "Making PDF…" : "Print / PDF"}</button>
         <button className="btn" onClick={() => print("xlsx")} disabled={!x || !!busy}>{busy === "xlsx" ? "Making Excel…" : "Excel"}</button>
         <button className="btn btn-primary" onClick={onClose}>Close</button>
