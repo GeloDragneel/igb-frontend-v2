@@ -1626,9 +1626,10 @@ function Collection({ notify, tick, refresh }) {
           { key: "payment_no", label: head("payment_no", "Payment #"), cls: "c", render: (r) => r.payment_no ?? "—" },
           { key: "principal", label: head("principal", "Principal", true), cls: "n", money: true },
           { key: "interest", label: head("interest", "Interest", true), cls: "n", money: true },
+          { key: "penalty", label: head("penalty", "Penalty", true), cls: "n", render: (r) => (Number(r.penalty) ? n2(r.penalty) : "—") },
           { key: "amount", label: head("amount", "Amount", true), cls: "n", render: (r) => <b>{n2(r.amount)}</b> },
         ]} />
-      {t && <AllTotals count={t.payments} label="payment(s)" items={[["Principal", t.principal], ["Interest", t.interest], ["Amount", t.amount]]} />}
+      {t && <AllTotals count={t.payments} label="payment(s)" items={[["Principal", t.principal], ["Interest", t.interest], ["Penalty", t.penalty], ["Amount", t.amount]]} />}
       <Pager {...pg.pager} label="payment(s)" />
       {open && <LoanView id={open} notify={notify} onClose={() => setOpen(null)} onChanged={refresh} />}
     </section>
