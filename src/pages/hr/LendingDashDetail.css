@@ -129,3 +129,65 @@
     background: #eef2ff;
     border-top: 2px solid #c7d2fe;
 }
+
+/* Total Receivable popup → receivable by year */
+.ln-dd-years {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.ln-dd-year {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+    padding: 10px 14px;
+}
+
+.ln-dd-year h6 {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    color: #0f172a;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+}
+
+.ln-dd-year h6 small {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: none;
+    color: #64748b;
+    letter-spacing: 0;
+}
+
+.ln-dd-year>div {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 0;
+    font-size: 13px;
+    color: #334155;
+    border-bottom: 1px dashed #e2e8f0;
+}
+
+.ln-dd-year>div b {
+    font-variant-numeric: tabular-nums;
+}
+
+.ln-dd-year>div.is-total {
+    border-bottom: 0;
+    border-top: 1px solid #94a3b8;
+    margin-top: 2px;
+    padding-top: 6px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.ln-dd-year>div.is-total b {
+    color: #b91c1c;
+}

@@ -163,6 +163,19 @@ function DashDetail({ k, onOpen, onClose }) {
               <div className="ln-dd-line is-total"><span className="ln-dd-op">=</span><span>{x.title}</span><b>{n2(result)}</b></div>
             </div>
           )}
+          {/* receivable by the year the dues fall due */}
+          {x.years?.length > 0 && (
+            <div className="ln-dd-years">
+              {x.years.map((y) => (
+                <div key={y.year} className="ln-dd-year">
+                  <h6>{y.year} receivable <small>{y.dues} due(s)</small></h6>
+                  <div><span>Principal</span><b>{n2(y.principal)}</b></div>
+                  <div><span>Interest</span><b>{n2(y.interest)}</b></div>
+                  <div className="is-total"><span>Total {y.year} receivable</span><b>{n2(y.total)}</b></div>
+                </div>
+              ))}
+            </div>
+          )}
           {x.columns.length > 0 && (
             <>
               <div className="ln-dd-bar">
