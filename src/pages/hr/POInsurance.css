@@ -1,0 +1,442 @@
+/* HR → PO and Insurance */
+.poi-type {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.poi-type.is-allowance {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.poi-type.is-utang {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+/* the form: sections, even columns */
+.poi-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.poi-sec h6 {
+  margin: 0 0 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.poi-grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 16px;
+  align-items: start;
+}
+
+.poi-grid3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 14px 16px;
+  align-items: start;
+}
+
+@media (max-width: 720px) {
+
+  .poi-grid2,
+  .poi-grid3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ₱ amount · "months" unit inside the box */
+.poi-money,
+.poi-unit {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.poi-money>span {
+  position: absolute;
+  left: 12px;
+  color: #64748b;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.poi-money .input {
+  padding-left: 28px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.poi-unit>span {
+  position: absolute;
+  right: 12px;
+  color: #64748b;
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.poi-unit .input {
+  padding-right: 64px;
+}
+
+/* two big choices side by side */
+.poi-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.poi-seg button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 52px;
+  padding: 8px 14px;
+  text-align: left;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  color: #334155;
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+
+.poi-seg button b {
+  font-size: 14px;
+}
+
+.poi-seg button small {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.poi-seg button:hover {
+  border-color: #93c5fd;
+}
+
+.poi-seg button.is-on {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: 0 0 0 1px #2563eb inset;
+}
+
+.poi-seg button.is-on b {
+  color: #1d4ed8;
+}
+
+.poi-seg.is-big button {
+  min-height: 64px;
+  padding: 12px 16px;
+}
+
+.poi-seg.is-big button.is-allowance.is-on {
+  border-color: #16a34a;
+  background: #f0fdf4;
+  box-shadow: 0 0 0 1px #16a34a inset;
+}
+
+.poi-seg.is-big button.is-allowance.is-on b {
+  color: #15803d;
+}
+
+.poi-seg.is-big button.is-utang.is-on {
+  border-color: #dc2626;
+  background: #fef2f2;
+  box-shadow: 0 0 0 1px #dc2626 inset;
+}
+
+.poi-seg.is-big button.is-utang.is-on b {
+  color: #b91c1c;
+}
+
+/* live summary */
+.poi-sum {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: #e2e8f0;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.poi-sum>div {
+  background: #f8fafc;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.poi-sum small {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: #64748b;
+  font-weight: 700;
+}
+
+.poi-sum b {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  color: #0f172a;
+}
+
+.poi-sum b.is-co {
+  color: #15803d;
+}
+
+.poi-sum b.is-text {
+  font-size: 15px;
+}
+
+.poi-sum span {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.poi-sum.is-one {
+  grid-template-columns: 1fr;
+}
+
+.poi-sum.is-one.is-allowance>div {
+  background: #f0fdf4;
+}
+
+.poi-sum.is-one.is-allowance b {
+  color: #15803d;
+}
+
+.poi-sum.is-one.is-utang>div {
+  background: #fef2f2;
+}
+
+.poi-sum.is-one.is-utang b {
+  color: #b91c1c;
+}
+
+@media (max-width: 720px) {
+  .poi-sum {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Active switch in the footer */
+.poi-spacer {
+  flex: 1;
+}
+
+.poi-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 13px;
+  color: #334155;
+  user-select: none;
+}
+
+.poi-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.poi-switch-ui {
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  position: relative;
+  transition: background .15s;
+  flex: none;
+}
+
+.poi-switch-ui::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
+  transition: left .15s;
+}
+
+.poi-switch input:checked+.poi-switch-ui {
+  background: #16a34a;
+}
+
+.poi-switch input:checked+.poi-switch-ui::after {
+  left: 19px;
+}
+
+.poi-switch input:focus-visible+.poi-switch-ui {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* Insurance → payment schedule */
+.poi-sched-wrap {
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.poi-sched {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.poi-sched th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.poi-sched td {
+  padding: 7px 10px;
+  border-bottom: 1px solid #f1f5f9;
+  white-space: nowrap;
+}
+
+.poi-sched .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.poi-sched .muted {
+  color: #94a3b8;
+}
+
+.poi-sched .act {
+  text-align: right;
+  width: 1%;
+}
+
+.poi-sched tr.is-click {
+  cursor: pointer;
+}
+
+.poi-sched tbody tr:hover>td {
+  background: #f8fafc;
+}
+
+.poi-sched tr.is-paid>td {
+  color: #64748b;
+}
+
+.poi-sched tfoot td {
+  position: sticky;
+  bottom: 0;
+  background: #f8fafc;
+  font-weight: 700;
+  border-top: 1px solid #e2e8f0;
+  border-bottom: 0;
+}
+
+.poi-caret {
+  margin-left: 6px;
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.poi-sched-detail>td {
+  background: #f8fafc;
+  padding-top: 4px;
+  padding-bottom: 8px;
+}
+
+.poi-pay {
+  display: grid;
+  grid-template-columns: 70px 1fr 110px 70px;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+  font-size: 12px;
+  color: #334155;
+}
+
+.poi-pay b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.poi-src {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.poi-src.is-payroll {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.poi-src.is-manual {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.poi-del {
+  color: #dc2626;
+  padding: 0 4px;
+}
+
+.poi-st {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.poi-st.is-green {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.poi-st.is-amber {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.poi-st.is-red {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.poi-st.is-gray {
+  background: #f1f5f9;
+  color: #64748b;
+}

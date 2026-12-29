@@ -155,6 +155,8 @@ export const NAV = [
           { to: "/hr/employees", label: "Employees" },
           { to: "/hr/manage-leave", label: "Manage Leave" },
           { to: "/hr/manage-overtime", label: "Manage Overtime" },
+          { to: "/hr/po", label: "PO" },
+          { to: "/hr/insurance", label: "Insurance" },
           { to: "/hr/lending", label: "Lending" },
           { to: "/hr/settings", label: "Settings" },
         ],

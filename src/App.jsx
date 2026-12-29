@@ -110,6 +110,7 @@ import HRSettings from "./pages/hr/HRSettings";
 import EmployeeHR from "./pages/hr/EmployeeHR";
 import Attendance from "./pages/hr/Attendance";
 import { ManageLeave, ManageOvertime } from "./pages/hr/Requests";
+import { ManagePO, ManageInsurance } from "./pages/hr/POInsurance";
 import Payroll from "./pages/hr/Payroll";
 import Lending from "./pages/hr/Lending";
 import Profile from "./pages/MyProfile";
@@ -265,6 +266,8 @@ const PAGES = {
   "/hr/employees": EmployeeHR,
   "/hr/manage-leave": ManageLeave,
   "/hr/manage-overtime": ManageOvertime,
+  "/hr/po": ManagePO,
+  "/hr/insurance": ManageInsurance,
   "/hr/lending": Lending,
   "/hr/settings": HRSettings,
 

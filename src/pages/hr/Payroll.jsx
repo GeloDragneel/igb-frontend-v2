@@ -392,12 +392,16 @@ function Payslip({ id, run, exclusions, canEdit, notify, onSaved, onClose }) {
     const x = exclusions[s.employee_id] || {};
     setSkip({
       ...Object.fromEntries(SKIPS.map(([k]) => [k, !!x[k]])), skip_tax: !!Number(x.skip_tax || 0), skip_loan_ids: (x.skip_loan_ids || []).map(Number),
+      skip_po_ids: ids(x.skip_po_ids), skip_insurance_ids: ids(x.skip_insurance_ids),
       // bracket chosen on the payslip (null = automatic by the gross)
       sss_bracket_id: x.sss_bracket_id ?? null, phic_bracket_id: x.phic_bracket_id ?? null, pagibig_ee: x.pagibig_ee ?? null,
     });
   }, [s, exclusions]);
   const benefits = SKIPS.filter(([, , share]) => shareOfRun(run, share) > 0);
   const loans = s?.loan_dues || [];
+  // ids saved as a JSON text or an array
+  function ids(v) { try { return (Array.isArray(v) ? v : JSON.parse(v || "[]") || []).map(Number); } catch { return []; } }
+  const toggleId = (key, id, on) => setSkip((p) => ({ ...p, [key]: on ? p[key].filter((x) => x !== id) : [...p[key], id] }));
   const toggleLoan = (id, on) => setSkip((p) => ({ ...p, skip_loan_ids: on ? p.skip_loan_ids.filter((x) => x !== id) : [...p.skip_loan_ids, id] }));
   const [pickFor, setPickFor] = useState(null);   // "SSS" | "PHIC" | "HDMF" → choose its bracket / amount
   const saveSkip = (extra = {}) => {
@@ -516,6 +520,18 @@ function Payslip({ id, run, exclusions, canEdit, notify, onSaved, onClose }) {
                   <label key={d.loan_id} className="hr-check">
                     <input type="checkbox" checked={!skip.skip_loan_ids.includes(Number(d.loan_id))} onChange={(e) => toggleLoan(Number(d.loan_id), e.target.checked)} />
                     Loan {d.reference_no} · {n2(d.amount)}
+                  </label>
+                ))}
+                {(s.po_dues || []).map((d) => (
+                  <label key={`po${d.id}`} className="hr-check">
+                    <input type="checkbox" checked={!skip.skip_po_ids.includes(d.id)} onChange={(e) => toggleId("skip_po_ids", d.id, e.target.checked)} />
+                    {d.label} · {d.type === "allowance" ? "+" : ""}{n2(d.amount)}{skip.skip_po_ids.includes(d.id) ? " · next payroll" : ""}
+                  </label>
+                ))}
+                {(s.insurance_dues || []).map((d) => (
+                  <label key={`ins${d.id}`} className="hr-check">
+                    <input type="checkbox" checked={!skip.skip_insurance_ids.includes(d.id)} onChange={(e) => toggleId("skip_insurance_ids", d.id, e.target.checked)} />
+                    {d.label} · {n2(d.ee)}
                   </label>
                 ))}
               </div>
